@@ -149,3 +149,53 @@ export function extractVideoMetadata(file: File): Promise<{
     }
   });
 }
+
+/**
+ * Extract YouTube video ID from watch, youtu.be, shorts, or embed URLs
+ */
+export function extractYouTubeVideoId(rawUrl: string): string | null {
+  const url = String(rawUrl || '').trim();
+  if (!url) return null;
+  try {
+    const parsed = new URL(url);
+    const host = parsed.hostname.replace(/^www\./, '').toLowerCase();
+    if (host === 'youtu.be') {
+      const id = parsed.pathname.split('/').filter(Boolean)[0];
+      return id && /^[A-Za-z0-9_-]{6,20}$/.test(id) ? id : null;
+    }
+    if (host === 'youtube.com' || host === 'm.youtube.com' || host === 'youtube-nocookie.com') {
+      const v = parsed.searchParams.get('v');
+      if (v && /^[A-Za-z0-9_-]{6,20}$/.test(v)) return v;
+      const parts = parsed.pathname.split('/').filter(Boolean);
+      if (parts.length >= 2 && ['shorts', 'embed', 'live'].includes(parts[0])) {
+        const id = parts[1];
+        return /^[A-Za-z0-9_-]{6,20}$/.test(id) ? id : null;
+      }
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+export function isYouTubeShortsUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(String(rawUrl || '').trim());
+    return parsed.pathname.toLowerCase().includes('/shorts/');
+  } catch {
+    return false;
+  }
+}
+
+export function getYouTubeEmbedUrl(rawUrl: string): string | null {
+  const id = extractYouTubeVideoId(rawUrl);
+  if (!id) return null;
+  return `https://www.youtube.com/embed/${id}?rel=0&modestbranding=1`;
+}
+
+export function getYouTubeThumbnailUrl(rawUrl: string): string | null {
+  const id = extractYouTubeVideoId(rawUrl);
+  if (!id) return null;
+  return `https://img.youtube.com/vi/${id}/hqdefault.jpg`;
+}
+

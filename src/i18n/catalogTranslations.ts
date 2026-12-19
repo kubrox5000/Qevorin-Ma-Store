@@ -926,7 +926,7 @@ function translateFrenchIntroToArabic(raw: string): string {
   if (/Vacheron/i.test(cleaned)) {
     return 'اكتشف ساعات فاشرون كونستانتان السويسرية العريقة — فخامة جنيف مع توصيل مجاني والدفع عند الاستلام.';
   }
-  return 'ساعة فاخرة بتصميم سويسري دقيق متوفرة الآن مع توصيل مجاني والدفع عند الاستلام في جميع مدن المغرب.';
+  return '';
 }
 
 export const translateProductSubtitle = (subtitle: string, lang: Language): string => {
@@ -1060,7 +1060,10 @@ function translateFrenchDescriptionToArabic(description: string): string {
       translatedLines.push(`${prefix}${translateFrenchFeatureToArabic(cleaned)}`);
       continue;
     }
-    translatedLines.push(translateFrenchIntroToArabic(cleaned));
+    const translated = translateFrenchIntroToArabic(cleaned);
+    if (translated) {
+      translatedLines.push(translated);
+    }
   }
 
   return translatedLines.join('\n').trim();

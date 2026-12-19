@@ -18,6 +18,7 @@ import { buildWhatsAppUrl, sanitizePhoneText } from '../utils/constants';
 export const Header: React.FC = () => {
   const {
     settings,
+    categories,
     cartCount,
     setIsCartOpen,
     setActiveProductId,
@@ -29,10 +30,12 @@ export const Header: React.FC = () => {
   } = useStore();
   const { lang, isFr, toggleLang, setLang } = useLanguage();
 
+  const navCategories = (categories || []).filter((c) => c.id !== 'all').slice(0, 5);
+
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
 
-  const handleNavClick = (catId?: string, action?: 'tracking' | 'warranty' | 'home' | 'reviews') => {
+  const handleNavClick = (catId?: string, action?: 'tracking' | 'warranty' | 'home') => {
     setActiveProductId(null);
     setMobileMenuOpen(false);
 
@@ -43,9 +46,6 @@ export const Header: React.FC = () => {
       setIsTrackingOpen(true);
     } else if (action === 'warranty') {
       setIsWarrantyCheckOpen(true);
-    } else if (action === 'reviews') {
-      const el = document.getElementById('reviews-section');
-      if (el) el.scrollIntoView({ behavior: 'smooth' });
     } else if (catId) {
       setSelectedCategory(catId);
       const el = document.getElementById('products-section');
@@ -63,7 +63,7 @@ export const Header: React.FC = () => {
   return (
     <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-gray-200 shadow-sm">
       {/* 1. Top Announcement Bar */}
-      <div className="bg-gradient-to-r from-[#997838] via-[#c5a869] to-[#997838] text-black text-xs font-semibold py-1.5 px-4 text-center tracking-wide flex items-center justify-between">
+      <div className="bg-gradient-to-r from-[#997838] via-[#c5a869] to-[#997838] text-black text-[11px] sm:text-xs font-semibold py-1.5 px-2.5 sm:px-4 text-center tracking-wide flex items-center justify-between">
         <div className="hidden sm:flex items-center gap-2 text-xs">
           <span className="flex items-center gap-1 font-bold">
             <span className="inline-block w-2 h-2 rounded-full bg-emerald-800 animate-pulse"></span>
@@ -76,15 +76,15 @@ export const Header: React.FC = () => {
           </span>
         </div>
 
-        <div className="flex-1 text-center font-bold">{announcementText}</div>
+        <div className="flex-1 text-center font-bold leading-snug">{announcementText}</div>
 
         <div className="hidden sm:flex items-center gap-3 text-xs">
           <a
             href={buildWhatsAppUrl(
               settings?.whatsappNumber,
               isFr
-                ? 'Bonjour, je souhaite obtenir des renseignements sur les montres et accessoires Noblewatch.'
-                : 'السلام عليكم، بغيت نستفسر على ساعات وإكسسوارات Noblewatch'
+                ? 'Bonjour, je souhaite obtenir des renseignements sur les accessoires auto, articles maison et produits électroniques Qevorin.'
+                : 'السلام عليكم، بغيت نستفسر على إكسسوارات السيارات ومستلزمات المنزل والإلكترونيات في Qevorin'
             )}
             target="_blank"
             rel="noopener noreferrer"
@@ -97,40 +97,35 @@ export const Header: React.FC = () => {
       </div>
 
       {/* 2. Main Navigation Bar */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-20 gap-3 sm:gap-4">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
+        <div className="flex items-center justify-between h-16 sm:h-20 gap-2 sm:gap-4">
           {/* Mobile Toggle + Brand Logo */}
-          <div className="flex items-center gap-3 sm:gap-4">
+          <div className="flex items-center gap-2 sm:gap-4 min-w-0">
             <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="lg:hidden p-2 rounded-lg text-gray-700 hover:text-black hover:bg-gray-100"
+              className="lg:hidden p-1.5 sm:p-2 rounded-lg text-gray-700 hover:text-black hover:bg-gray-100 flex-shrink-0"
               aria-label={isFr ? 'Menu' : 'القائمة'}
             >
-              {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
+              {mobileMenuOpen ? <X className="w-5 h-5 sm:w-6 sm:h-6" /> : <Menu className="w-5 h-5 sm:w-6 sm:h-6" />}
             </button>
 
             {/* Brand Logo */}
             <button
               onClick={() => handleNavClick(undefined, 'home')}
-              className={`flex items-center gap-2.5 group cursor-pointer ${isFr ? 'text-left' : 'text-right'}`}
+              className={`flex items-center gap-2 sm:gap-2.5 group cursor-pointer min-w-0 ${isFr ? 'text-left' : 'text-right'}`}
             >
-              <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-full p-0.5 bg-gradient-to-br from-[#dfb76c] via-[#c5a869] to-[#9d7e35] shadow-md flex-shrink-0 group-hover:scale-105 transition-transform">
-                <img
-                  src="/favicon.svg"
-                  alt="Noblewatch Logo"
-                  className="w-full h-full rounded-full object-contain"
-                />
-              </div>
-              <div>
-                <div className="text-2xl sm:text-3xl font-serif font-black tracking-tight text-gray-900 group-hover:text-[#b8860b] transition-colors leading-none">
-                  <span className="gold-gradient-text font-serif italic tracking-tighter text-3xl sm:text-4xl">N</span>
-                  <span className="tracking-wide">oblewatch</span>
+              <img
+                src="/assets/qevorin_icon.png"
+                alt="Qevorin Logo"
+                className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl object-cover ring-1 ring-[#c5a869]/45 shadow-sm flex-shrink-0 group-hover:scale-105 transition-transform"
+              />
+              <div className="leading-none min-w-0">
+                <div className="text-lg sm:text-2xl font-extrabold tracking-[0.02em] text-gray-900 group-hover:text-[#996515] transition-colors whitespace-nowrap">
+                  Qevorin
                 </div>
-                <div className="flex items-center gap-1.5 mt-1">
-                  <span className="text-[9px] tracking-widest text-[#996515] uppercase font-mono px-1.5 py-0.2 border border-[#c5a869]/40 bg-[#fefaf0] rounded">
-                    GENEVE • MAROC
-                  </span>
-                </div>
+                <span className="hidden sm:block text-[9px] tracking-[0.2em] text-[#996515]/90 uppercase mt-1 font-semibold whitespace-nowrap">
+                  AUTO • MAISON • TECH
+                </span>
               </div>
             </button>
           </div>
@@ -144,8 +139,8 @@ export const Header: React.FC = () => {
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={
                   isFr
-                    ? 'Rechercher une montre, un accessoire, un modèle...'
-                    : 'ابحث عن ساعة يد، إكسسوار، موديل...'
+                    ? 'Rechercher accessoires auto, maison, électronique...'
+                    : 'ابحث عن إكسسوارات السيارات، مستلزمات المنزل، الإلكترونيات...'
                 }
                 className={`w-full bg-gray-50 border border-gray-200 rounded-full py-2.5 text-sm text-gray-900 placeholder-gray-500 focus:outline-none focus:bg-white focus:border-[#c5a869] focus:ring-2 focus:ring-[#c5a869]/20 transition shadow-inner ${
                   isFr ? 'pl-11 pr-8' : 'pr-11 pl-8'
@@ -170,14 +165,14 @@ export const Header: React.FC = () => {
           </div>
 
           {/* Action Buttons + Language Switcher */}
-          <div className="flex items-center gap-1.5 sm:gap-2.5">
+          <div className="flex items-center gap-1 sm:gap-2.5 flex-shrink-0">
             {/* Language Toggle Button (AR / FR) */}
             <button
               type="button"
               onClick={toggleLang}
               aria-label={isFr ? 'Passer en arabe' : 'تغيير اللغة إلى الفرنسية'}
               title={isFr ? 'العربية' : 'Français'}
-              className="flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-full text-xs font-extrabold text-gray-800 bg-[#fefaf0] hover:bg-[#f7eccb] border border-[#c5a869]/60 shadow-xs transition cursor-pointer"
+              className="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 sm:py-2 rounded-full text-[11px] sm:text-xs font-extrabold text-gray-800 bg-[#fefaf0] hover:bg-[#f7eccb] border border-[#c5a869]/60 shadow-xs transition cursor-pointer"
             >
               <Globe className="w-3.5 h-3.5 text-[#996515]" />
               <span className="font-mono tracking-wide">{isFr ? 'العربية' : 'FR'}</span>
@@ -186,10 +181,10 @@ export const Header: React.FC = () => {
             {/* Mobile Search Toggle */}
             <button
               onClick={() => setMobileSearchOpen(!mobileSearchOpen)}
-              className="md:hidden p-2 rounded-full text-gray-600 hover:text-black hover:bg-gray-100"
+              className="md:hidden p-1.5 sm:p-2 rounded-full text-gray-600 hover:text-black hover:bg-gray-100"
               title={isFr ? 'Rechercher' : 'بحث'}
             >
-              <Search className="w-5 h-5" />
+              <Search className="w-[18px] h-[18px] sm:w-5 sm:h-5" />
             </button>
 
             {/* Direct Order Tracking Button */}
@@ -217,8 +212,8 @@ export const Header: React.FC = () => {
               href={buildWhatsAppUrl(
                 settings?.whatsappNumber,
                 isFr
-                  ? 'Bonjour, je souhaite vérifier la disponibilité des montres et la livraison au Maroc.'
-                  : 'السلام عليكم، أريد الاستفسار عن توفر الساعات والإكسسوارات والتوصيل في المغرب'
+                  ? 'Bonjour, je souhaite vérifier la disponibilité des produits et la livraison au Maroc.'
+                  : 'السلام عليكم، أريد الاستفسار عن توفر المنتجات والتوصيل في المغرب'
               )}
               target="_blank"
               rel="noopener noreferrer"
@@ -231,13 +226,13 @@ export const Header: React.FC = () => {
             {/* Cart Trigger with Counter */}
             <button
               onClick={() => setIsCartOpen(true)}
-              className="relative flex items-center justify-center p-2.5 rounded-full bg-white border border-gray-300 text-gray-800 hover:border-[#c5a869] transition group shadow-sm hover:shadow cursor-pointer"
+              className="relative flex items-center justify-center p-2 sm:p-2.5 rounded-full bg-white border border-gray-300 text-gray-800 hover:border-[#c5a869] transition group shadow-sm hover:shadow cursor-pointer"
               title={isFr ? 'Panier' : 'سلة المشتريات'}
             >
-              <ShoppingBag className="w-5 h-5 text-[#b8860b] group-hover:scale-110 transition-transform" />
+              <ShoppingBag className="w-[18px] h-[18px] sm:w-5 sm:h-5 text-[#b8860b] group-hover:scale-110 transition-transform" />
               {cartCount > 0 && (
                 <span
-                  className={`absolute -top-1.5 bg-[#c5a869] text-black text-[11px] font-black w-5 h-5 rounded-full flex items-center justify-center border-2 border-white shadow-md ${
+                  className={`absolute -top-1.5 bg-[#c5a869] text-black text-[10px] sm:text-[11px] font-black w-5 h-5 rounded-full flex items-center justify-center border-2 border-white shadow-md ${
                     isFr ? '-right-1.5' : '-left-1.5'
                   }`}
                 >
@@ -258,8 +253,8 @@ export const Header: React.FC = () => {
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={
                   isFr
-                    ? 'Rechercher une montre, un accessoire...'
-                    : 'ابحث عن ساعة يد، إكسسوار فاخر، موديل...'
+                    ? 'Rechercher accessoires auto, maison, électronique...'
+                    : 'ابحث عن إكسسوارات السيارات، المنزل، الإلكترونيات...'
                 }
                 className={`w-full bg-gray-50 border border-[#c5a869] rounded-full py-2.5 text-sm text-gray-900 placeholder-gray-500 focus:outline-none ${
                   isFr ? 'pl-11 pr-4' : 'pr-11 pl-4'
@@ -290,30 +285,15 @@ export const Header: React.FC = () => {
             >
               {isFr ? 'Tous les produits' : 'جميع المنتجات'}
             </button>
-            <button
-              onClick={() => handleNavClick('men')}
-              className="text-gray-600 hover:text-[#b8860b] font-medium transition cursor-pointer"
-            >
-              {isFr ? 'Montres Homme' : 'ساعات رجالية'}
-            </button>
-            <button
-              onClick={() => handleNavClick('women')}
-              className="text-gray-600 hover:text-[#b8860b] font-medium transition cursor-pointer"
-            >
-              {isFr ? 'Montres Femme' : 'ساعات نسائية'}
-            </button>
-            <button
-              onClick={() => handleNavClick('men-accessories')}
-              className="text-gray-600 hover:text-[#b8860b] font-medium transition cursor-pointer"
-            >
-              {isFr ? 'Accessoires Homme' : 'إكسسوارات رجالية'}
-            </button>
-            <button
-              onClick={() => handleNavClick('women-accessories')}
-              className="text-gray-600 hover:text-[#b8860b] font-medium transition cursor-pointer"
-            >
-              {isFr ? 'Accessoires Femme' : 'إكسسوارات نسائية'}
-            </button>
+            {navCategories.map((cat) => (
+              <button
+                key={cat.id}
+                onClick={() => handleNavClick(cat.id)}
+                className="text-gray-600 hover:text-[#b8860b] font-medium transition cursor-pointer"
+              >
+                {isFr ? cat.nameFr || cat.name : cat.name}
+              </button>
+            ))}
           </nav>
 
           <div className="flex items-center gap-4 text-gray-500 text-xs">
@@ -325,14 +305,7 @@ export const Header: React.FC = () => {
               }}
               className="text-[#996515] hover:text-black transition font-bold flex items-center gap-1 cursor-pointer"
             >
-              <span>{isFr ? 'Vidéos des montres 🎥' : 'فيديوهات الساعات 🎥'}</span>
-            </button>
-            <span>•</span>
-            <button
-              onClick={() => handleNavClick(undefined, 'reviews')}
-              className="hover:text-gray-900 transition font-medium cursor-pointer"
-            >
-              {isFr ? 'Avis clients ⭐' : 'شنو قالو زبناءنا ⭐'}
+              <span>{isFr ? 'Vidéos des produits 🎥' : 'فيديوهات المنتجات 🎥'}</span>
             </button>
             <span>•</span>
             <button
@@ -397,30 +370,17 @@ export const Header: React.FC = () => {
             >
               {isFr ? 'Tous les produits' : 'جميع المنتجات'}
             </button>
-            <button
-              onClick={() => handleNavClick('men')}
-              className={`${isFr ? 'text-left' : 'text-right'} p-3 rounded-xl bg-gray-50 hover:bg-gray-100 text-gray-800 text-sm font-semibold`}
-            >
-              {isFr ? 'Montres Homme' : 'ساعات رجالية'}
-            </button>
-            <button
-              onClick={() => handleNavClick('women')}
-              className={`${isFr ? 'text-left' : 'text-right'} p-3 rounded-xl bg-gray-50 hover:bg-gray-100 text-gray-800 text-sm font-semibold`}
-            >
-              {isFr ? 'Montres Femme' : 'ساعات نسائية'}
-            </button>
-            <button
-              onClick={() => handleNavClick('men-accessories')}
-              className={`${isFr ? 'text-left' : 'text-right'} p-3 rounded-xl bg-gray-50 hover:bg-gray-100 text-gray-800 text-sm font-semibold`}
-            >
-              {isFr ? '👔 Accessoires Homme' : '👔 إكسسوارات رجالية'}
-            </button>
-            <button
-              onClick={() => handleNavClick('women-accessories')}
-              className={`${isFr ? 'text-left' : 'text-right'} p-3 rounded-xl bg-gray-50 hover:bg-gray-100 text-gray-800 text-sm font-semibold`}
-            >
-              {isFr ? '💍 Accessoires Femme' : '💍 إكسسوارات نسائية'}
-            </button>
+            {(categories || [])
+              .filter((c) => c.id !== 'all')
+              .map((cat) => (
+                <button
+                  key={cat.id}
+                  onClick={() => handleNavClick(cat.id)}
+                  className={`${isFr ? 'text-left' : 'text-right'} p-3 rounded-xl bg-gray-50 hover:bg-gray-100 text-gray-800 text-sm font-semibold`}
+                >
+                  {isFr ? cat.nameFr || cat.name : cat.name}
+                </button>
+              ))}
           </div>
 
           <div className="space-y-2 pt-2">
@@ -435,7 +395,7 @@ export const Header: React.FC = () => {
             >
               <span className="flex items-center gap-2">
                 <span className="text-[#996515]">🎥</span>
-                {isFr ? 'Voir les vidéos réelles des montres' : 'شاهد فيديوهات الساعات عن قرب'}
+                {isFr ? 'Voir les vidéos réelles des produits' : 'شاهد فيديوهات المنتجات عن قرب'}
               </span>
               <span className="text-xs text-[#996515] font-black">
                 {isFr ? 'Regarder →' : 'مشاهدة ←'}
@@ -480,8 +440,8 @@ export const Header: React.FC = () => {
               href={buildWhatsAppUrl(
                 settings?.whatsappNumber,
                 isFr
-                  ? 'Bonjour, je souhaite contacter le service client Noblewatch.'
-                  : 'السلام عليكم، أريد التواصل مع خدمة العملاء في Noblewatch'
+                  ? 'Bonjour, je souhaite contacter le service client Qevorin.'
+                  : 'السلام عليكم، أريد التواصل مع خدمة العملاء في Qevorin'
               )}
               target="_blank"
               rel="noopener noreferrer"

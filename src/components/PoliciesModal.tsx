@@ -19,9 +19,10 @@ export const PoliciesModal: React.FC = () => {
       content: localizeSettingText(
         settings?.policies?.privacy,
         [
+          'نلتزم في Qevorin بحماية خصوصية عملائنا الكرام. جميع المعلومات الشخصية المدخلة كالإسم ورقم الهاتف والعنوان تستخدم فقط لغرض توصيل الطلبيات والتواصل المباشر ولا تتم مشاركتها مع أي طرف ثالث.',
           'نلتزم في Noblewatch بحماية خصوصية عملائنا الكرام. جميع المعلومات الشخصية المدخلة كالإسم ورقم الهاتف والعنوان تستخدم فقط لغرض توصيل الطلبيات والتواصل المباشر ولا تتم مشاركتها مع أي طرف ثالث تحت أي ظرف.',
         ],
-        'Chez Noblewatch, nous protégeons strictement la confidentialité de nos clients. Toutes les informations fournies (nom, téléphone, adresse) sont utilisées uniquement pour la livraison de vos commandes et ne sont jamais partagées avec des tiers.',
+        'Chez Qevorin, nous protégeons strictement la confidentialité de nos clients. Toutes les informations fournies (nom, téléphone, adresse) sont utilisées uniquement pour la livraison de vos commandes et ne sont jamais partagées avec des tiers.',
         lang
       ),
     },
@@ -33,9 +34,10 @@ export const PoliciesModal: React.FC = () => {
       content: localizeSettingText(
         settings?.policies?.terms,
         [
+          'باستخدامك لموقع Qevorin، توافق على شروط الخدمة. نحرص على تقديم مواصفات حقيقية وصور واقعية لكل منتج من إكسسوارات السيارات ومستلزمات المنزل والإلكترونيات. يحق للعميل معاينة الطرد وفحصه قبل الدفع.',
           'باستخدامك لموقع Noblewatch، توافق على شروط الخدمة. نحرص على تقديم مواصفات حقيقية وصور واقعية لكل منتج. يحق للعميل معاينة وفحص الطرد قبل تسليم المبلغ للموزع.',
         ],
-        'En utilisant Noblewatch, vous acceptez nos conditions de service. Nous présentons des fiches détaillées et des photos fidèles de chaque modèle. Le client a le droit total de vérifier le colis avant de régler le livreur.',
+        'En utilisant Qevorin, vous acceptez nos conditions de service. Nous présentons des fiches détaillées et des photos fidèles de chaque article (accessoires auto, maison et électronique). Le client a le droit total de vérifier le colis avant de régler le livreur.',
         lang
       ),
     },
@@ -47,6 +49,7 @@ export const PoliciesModal: React.FC = () => {
       content: localizeSettingText(
         settings?.policies?.shipping,
         [
+          'نوفر خدمة الشحن السريع بالتعاون مع أفضل شركات التوصيل المعتمدة في المغرب. يتم تأكيد الطلب هاتفياً خلال ساعات قليلة من تسجيله وتوصيله خلال 24-48 ساعة.',
           'نوفر خدمة الشحن السريع بالتعاون مع أفضل شركات التوصيل المعتمدة في المغرب. يتم تأكيد الطلب هاتفياً خلال ساعات قليلة من تسجيله وتوصيله خلال 24-48 ساعة لجميع المدن الكبرى، ومن 48 إلى 72 ساعة لباقي المناطق والقرى.',
         ],
         'Nous assurons la livraison rapide en partenariat avec les meilleurs transporteurs au Maroc. La commande est confirmée par téléphone en quelques heures et livrée sous 24 à 48 h dans les grandes villes (48 à 72 h dans les autres localités).',
@@ -61,9 +64,10 @@ export const PoliciesModal: React.FC = () => {
       content: localizeSettingText(
         settings?.policies?.returns,
         [
+          'تتيح سياسة الاسترجاع إمكانية استبدال أو إرجاع المنتج خلال 7 أيام من تاريخ الاستلام شريطة أن يكون المنتج في حالته الأصلية مع كافة الملحقات والعلبة وبطاقة الضمان.',
           'تتيح سياسة الاسترجاع إمكانية استبدال أو إرجاع المنتج (ساعة أو إكسسوار) خلال 7 أيام من تاريخ الاستلام في حال وجود أي عيب مصنعي أو رغبة في استبدال اللون أو الموديل، شريطة أن يكون المنتج في حالته الأصلية مع كافة الملحقات والعلبة وبطاقة الضمان.',
         ],
-        "Vous bénéficiez d'un droit d'échange ou de retour sous 7 jours après réception en cas de défaut de fabrication ou pour changer de couleur/modèle, à condition que le produit soit neuf dans son coffret d'origine avec tous les accessoires.",
+        "Vous bénéficiez d'un droit d'échange ou de retour sous 7 jours après réception en cas de défaut de fabrication ou pour changer de couleur/modèle, à condition que le produit soit neuf dans son emballage d'origine avec tous les accessoires.",
         lang
       ),
     },
@@ -75,9 +79,10 @@ export const PoliciesModal: React.FC = () => {
       content: localizeSettingText(
         settings?.policies?.warranty,
         [
+          'تستفيد جميع منتجاتنا من إكسسوارات السيارات والمستلزمات المنزلية والإلكترونيات من ضمان رسمي معتمد لمدة سنة كاملة ضد أي عيوب صناعة أو الأعطال التقنية. يشمل الضمان إصلاح أو استبدال القطعة مجاناً.',
           'عند شراء أي منتج من متجر Noblewatch، يحصل الزبون على شهادة ضمان رسمية لمدة سنة كاملة (12 شهراً) ضد أي عطب مصنعي في المحرك أو التصنيع. يشمل الضمان إصلاح أو استبدال المنتج مجاناً، مع إمكانية التحقق من صحة الشهادة عبر رمز QR.',
         ],
-        'Pour chaque produit acheté chez Noblewatch, vous recevez un certificat de garantie officiel d’un an (12 mois) couvrant tout défaut de fabrication du mouvement. La réparation ou le remplacement est gratuit, avec vérification instantanée par QR code.',
+        'Pour chaque produit acheté chez Qevorin (accessoires auto, maison et électronique), vous recevez un certificat de garantie officiel d’un an (12 mois) couvrant tout défaut de fabrication ou panne technique. La réparation ou le remplacement est gratuit, avec vérification instantanée par QR code.',
         lang
       ),
     },

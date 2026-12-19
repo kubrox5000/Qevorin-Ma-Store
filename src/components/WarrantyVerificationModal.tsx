@@ -172,7 +172,7 @@ export const WarrantyVerificationModal: React.FC = () => {
     }
   };
 
-  const storeName = settings?.storeName || 'Noblewatch';
+  const storeName = settings?.storeName || 'Qevorin';
   const issueDate = currentOrder?.date ? new Date(currentOrder.date) : new Date();
   const validIssueDate = Number.isNaN(issueDate.getTime()) ? new Date() : issueDate;
   const expiryDate = new Date(validIssueDate.getTime());
@@ -202,13 +202,11 @@ export const WarrantyVerificationModal: React.FC = () => {
         {/* Top Brand Header */}
         <div className="bg-[#11131a] text-white p-5 flex items-center justify-between border-b border-[#c5a869]/50">
           <div className="flex items-center gap-3" dir="ltr">
-            <div className="w-11 h-11 rounded-full p-0.5 bg-gradient-to-br from-[#dfb76c] via-[#c5a869] to-[#9d7e35] flex-shrink-0">
-              <img
-                src="/favicon.svg"
-                alt={storeName}
-                className="w-full h-full rounded-full object-contain bg-[#08090d]"
-              />
-            </div>
+            <img
+              src="/assets/qevorin_icon.png"
+              alt={storeName}
+              className="w-11 h-11 rounded-xl object-cover ring-1 ring-[#c5a869]/60 shadow-sm flex-shrink-0"
+            />
             <div className="text-left">
               <div className="text-xl font-serif font-black leading-none text-white">
                 <span className="text-[#c5a869] italic">{storeName.charAt(0)}</span>

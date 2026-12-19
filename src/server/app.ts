@@ -4,6 +4,7 @@ import fs from 'fs';
 import zlib from 'zlib';
 import crypto from 'crypto';
 import { adminAuth } from '../lib/firebase-admin.ts';
+import { isDatabaseAvailable } from '../db/index.ts';
 import {
   DEFAULT_ORDER_SECURITY,
   DEFAULT_PROMO_CODES,
@@ -608,12 +609,13 @@ ${urlEntries.join('\n')}
 app.get('/api/health', async (_req: Request, res: Response) => {
   try {
     await ensureDatabaseSchema();
-    const db = await getStoreSnapshot();
+    const snap = await getStoreSnapshot();
     return res.json({
       ok: true,
+      database: isDatabaseAvailable() ? 'postgresql' : 'memory',
       serverless: IS_SERVERLESS,
-      productsCount: db.products.length,
-      categoriesCount: db.categories.length,
+      productsCount: snap.products.length,
+      categoriesCount: snap.categories.length,
     });
   } catch (err: any) {
     console.error('Healthcheck error:', err);
@@ -1622,7 +1624,7 @@ app.post('/api/products', async (req: Request, res: Response) => {
     const newProduct: any = {
       id: `prod-${Date.now()}`,
       sku: String(productData.sku || '').trim() || `NW-${Math.floor(100 + Math.random() * 900)}`,
-      name: String(productData.name || '').trim() || 'ساعة يد جديدة',
+      name: String(productData.name || '').trim() || 'منتج جديد',
       subtitle: String(productData.subtitle || ''),
       category: primaryCategory,
       categories: categoriesList.length > 0 ? categoriesList : [primaryCategory],
@@ -1641,43 +1643,43 @@ app.post('/api/products', async (req: Request, res: Response) => {
       isSpecialOffer: Boolean(productData.isSpecialOffer),
       isPublished: productData.isPublished !== undefined ? Boolean(productData.isPublished) : true,
       colors: Array.isArray(productData.colors) ? productData.colors : [],
-      images: safeImages.length > 0 ? safeImages : ['/assets/luxury_watch_hero.jpg'],
+      images: safeImages.length > 0 ? safeImages : ['/assets/qevorin_hero.jpg'],
       videos: safeVideos,
       specs:
         productData.specs && typeof productData.specs === 'object'
           ? productData.specs
           : {
-              brand: 'Noblewatch',
-              model: productData.name || 'ساعة يد جديدة',
-              movement: 'كوارتز ياباني فائق الدقة',
-              caseMaterial: 'فولاذ مقاوم للصدأ 316L',
-              strapMaterial: 'جلد طبيعي فاخر',
-              dialColor: 'أسود مع لمسات ذهبية',
-              caseDiameter: '42 ملم',
-              caseThickness: '11 ملم',
-              glass: 'زجاج ياقوتي مقاوم للخدش',
-              clasp: 'مشبك أمان كلاسيكي',
-              waterResistance: '5ATM مقاوم للماء',
+              brand: 'Qevorin',
+              model: productData.name || 'منتج جديد',
+              movement: 'أداء عملي وتقنية عالية',
+              caseMaterial: 'مواد متينة وعالية الجودة',
+              strapMaterial: 'تصميم مريح وسهل الاستخدام',
+              dialColor: 'أسود / معدني أنيق',
+              caseDiameter: 'مقاس قياسي عملي',
+              caseThickness: 'تصميم مدمج وخفيف',
+              glass: 'طبقة حماية مقاومة للخدوش',
+              clasp: 'تثبيت آمن ومحكم',
+              waterResistance: 'مقاومة للاستخدام اليومي',
               warranty: 'ضمان رسمي لمدة سنة كاملة',
             },
       boxContents: Array.isArray(productData.boxContents)
         ? productData.boxContents
         : [
-            'ساعة Noblewatch الأصلية',
-            'علبة هدايا جلدية فاخرة',
-            'بطاقة الضمان الدولي المعتمدة',
-            'كتيب التعليمات ودليل العناية بالساعة',
+            'المنتج الأصلي من Qevorin',
+            'عبوة تغليف أصلية وآمنة',
+            'بطاقة الضمان المعتمدة',
+            'دليل الاستخدام السريع',
           ],
       description:
         productData.description ||
-        'ساعة فاخرة مصممة بأعلى معايير الدقة والأناقة لتناسب جميع المناسبات الرسمية واليومية.',
+        'منتج عملي وموثوق مصمم بأعلى معايير الجودة للاستخدام اليومي في السيارة والمنزل والإلكترونيات.',
       features: Array.isArray(productData.features)
         ? productData.features
         : [
-            'محرك ياباني فائق الدقة وطويل العمر',
-            'زجاج مقوى مقاوم للصدمات والخدش اليومي',
-            'مقاومة للماء والرذاذ وغسيل اليدين',
-            'سوار مريح وعالي الجودة لا يسبب أي حساسية',
+            'جودة تصنيع عالية وأداء عملي موثوق',
+            'مواد متينة مقاومة للاستخدام اليومي',
+            'سهل التركيب والاستخدام للجميع',
+            'تغليف محكم مع ضمان رسمي لمدة سنة',
           ],
       tieredPricing: productData.tieredPricing || undefined,
     };
@@ -2474,9 +2476,9 @@ app.use('/uploads', async (req: Request, res: Response) => {
   const isImage = /\.(jpg|jpeg|png|webp|gif|svg|avif)$/i.test(safeName);
   if (isImage) {
     if (IS_SERVERLESS) {
-      return res.redirect(302, '/assets/luxury_watch_hero.jpg');
+      return res.redirect(302, '/assets/qevorin_hero.jpg');
     }
-    const fallback = path.resolve(process.cwd(), 'public', 'assets', 'luxury_watch_hero.jpg');
+    const fallback = path.resolve(process.cwd(), 'public', 'assets', 'qevorin_hero.jpg');
     if (fs.existsSync(fallback)) {
       res.setHeader('Cache-Control', 'public, max-age=86400');
       return res.sendFile(fallback);

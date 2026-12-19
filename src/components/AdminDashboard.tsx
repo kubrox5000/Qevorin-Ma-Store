@@ -1421,16 +1421,14 @@ export const AdminDashboard: React.FC = () => {
               <X className="w-6 h-6" />
             </button>
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-full p-0.5 bg-gradient-to-br from-[#dfb76c] via-[#c5a869] to-[#9d7e35] shadow-md flex-shrink-0">
-                <img
-                  src="/favicon.svg"
-                  alt="Noblewatch Logo"
-                  className="w-full h-full rounded-full object-contain"
-                />
-              </div>
+              <img
+                src="/assets/qevorin_icon.png"
+                alt="Qevorin Logo"
+                className="w-10 h-10 rounded-xl object-cover ring-1 ring-[#c5a869]/45 shadow-sm flex-shrink-0"
+              />
               <div>
-                <h2 className="text-lg font-black text-white flex items-center gap-2">
-                  <span className="gold-gradient-text font-serif italic text-xl">Noblewatch</span>
+                <h2 className="text-lg font-bold text-white flex items-center gap-2">
+                  <span className="text-[#c5a869]">Qevorin</span>
                   <span>لوحة التحكم الإدارية</span>
                 </h2>
                 <span className="text-[11px] text-[#c5a869]">إدارة المخزون، الطلبات، والزبائن</span>
@@ -1930,10 +1928,10 @@ export const AdminDashboard: React.FC = () => {
                           >
                             <div className="flex items-center gap-3">
                               <img
-                                src={p.images[0] || '/assets/luxury_watch_hero.jpg'}
+                                src={p.images[0] || '/assets/qevorin_hero.jpg'}
                                 alt={p.name}
                                 onError={(e) => {
-                                  (e.currentTarget as HTMLImageElement).src = '/assets/luxury_watch_hero.jpg';
+                                  (e.currentTarget as HTMLImageElement).src = '/assets/qevorin_hero.jpg';
                                 }}
                                 className="w-10 h-10 rounded-lg object-cover"
                               />
@@ -2096,10 +2094,10 @@ export const AdminDashboard: React.FC = () => {
                     <div className="p-5 rounded-2xl bg-gradient-to-r from-[#1c1810] via-[#171923] to-[#151822] border border-[#c5a869]/30 flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-xl">
                       <div className="flex items-center gap-4">
                         <img
-                          src={selectedProductStats.product.images[0] || '/assets/luxury_watch_hero.jpg'}
+                          src={selectedProductStats.product.images[0] || '/assets/qevorin_hero.jpg'}
                           alt={selectedProductStats.product.name}
                           onError={(e) => {
-                            (e.currentTarget as HTMLImageElement).src = '/assets/luxury_watch_hero.jpg';
+                            (e.currentTarget as HTMLImageElement).src = '/assets/qevorin_hero.jpg';
                           }}
                           className="w-16 h-16 rounded-2xl object-cover border border-[#c5a869]/40 flex-shrink-0"
                         />
@@ -2223,12 +2221,12 @@ export const AdminDashboard: React.FC = () => {
                                   >
                                     <div className="flex items-center gap-2.5 min-w-0">
                                       <img
-                                        src={p.images?.[0] || '/assets/luxury_watch_hero.jpg'}
+                                        src={p.images?.[0] || '/assets/qevorin_hero.jpg'}
                                         alt={p.name}
                                         loading="lazy"
                                         onError={(e) => {
                                           (e.currentTarget as HTMLImageElement).src =
-                                            '/assets/luxury_watch_hero.jpg';
+                                            '/assets/qevorin_hero.jpg';
                                         }}
                                         className="w-9 h-9 rounded-lg object-cover border border-white/10 flex-shrink-0"
                                       />
@@ -2755,10 +2753,10 @@ export const AdminDashboard: React.FC = () => {
                                 >
                                   <td className="p-3 font-bold text-white flex items-center gap-2.5">
                                     <img
-                                      src={row.product.images[0] || '/assets/luxury_watch_hero.jpg'}
+                                      src={row.product.images[0] || '/assets/qevorin_hero.jpg'}
                                       alt={row.product.name}
                                       onError={(e) => {
-                                        (e.currentTarget as HTMLImageElement).src = '/assets/luxury_watch_hero.jpg';
+                                        (e.currentTarget as HTMLImageElement).src = '/assets/qevorin_hero.jpg';
                                       }}
                                       className="w-8 h-8 rounded-lg object-cover flex-shrink-0"
                                     />
@@ -4449,12 +4447,12 @@ export const AdminDashboard: React.FC = () => {
                     >
                       <div className="flex gap-3">
                         <img
-                          src={p.images[0] || '/assets/luxury_watch_hero.jpg'}
+                          src={p.images[0] || '/assets/qevorin_hero.jpg'}
                           alt={p.name}
                           loading="lazy"
                           decoding="async"
                           onError={(e) => {
-                            (e.currentTarget as HTMLImageElement).src = '/assets/luxury_watch_hero.jpg';
+                            (e.currentTarget as HTMLImageElement).src = '/assets/qevorin_hero.jpg';
                           }}
                           className="w-20 h-20 rounded-xl object-cover bg-black"
                         />

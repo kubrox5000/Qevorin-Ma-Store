@@ -36,7 +36,7 @@ const upsertJsonLd = (id: string, schemaObject: Record<string, unknown>) => {
 };
 
 const toAbsoluteUrl = (pathOrUrl: string, origin: string): string => {
-  if (!pathOrUrl) return `${origin}/assets/watches_and_accessories_hero.jpg`;
+  if (!pathOrUrl) return `${origin}/assets/qevorin_hero.jpg`;
   if (/^https?:\/\//i.test(pathOrUrl)) return pathOrUrl;
   return `${origin}${pathOrUrl.startsWith('/') ? '' : '/'}${pathOrUrl}`;
 };
@@ -48,14 +48,14 @@ const clampMetaText = (text: string, maxLen: number): string => {
 };
 
 const CATEGORY_LABELS: Record<string, { ar: string; fr: string }> = {
-  men: { ar: 'ساعات رجالية', fr: 'Montres Homme' },
-  women: { ar: 'ساعات نسائية', fr: 'Montres Femme' },
-  'men-accessories': { ar: 'إكسسوارات رجالية', fr: 'Accessoires Homme' },
-  'women-accessories': { ar: 'إكسسوارات نسائية', fr: 'Accessoires Femme' },
-  luxury: { ar: 'ساعات فاخرة', fr: 'Montres de Luxe' },
-  smart: { ar: 'ساعات ذكية', fr: 'Montres Connectées' },
-  sports: { ar: 'ساعات رياضية', fr: 'Montres Sport' },
-  classic: { ar: 'ساعات كلاسيكية', fr: 'Montres Classiques' },
+  men: { ar: 'إكسسوارات السيارات', fr: 'Accessoires Auto' },
+  women: { ar: 'مستلزمات المنزل', fr: 'Accessoires Maison' },
+  'men-accessories': { ar: 'الإلكترونيات والأجهزة', fr: 'Électronique & Tech' },
+  'women-accessories': { ar: 'إكسسوارات ذكية ومنظمات', fr: 'Gadgets & Organisation' },
+  luxury: { ar: 'إكسسوارات السيارات', fr: 'Accessoires Auto' },
+  smart: { ar: 'الإلكترونيات والأجهزة', fr: 'Électronique & Tech' },
+  sports: { ar: 'مستلزمات السيارة الذكية', fr: 'Équipements Auto' },
+  classic: { ar: 'مستلزمات المنزل', fr: 'Accessoires Maison' },
 };
 
 export interface ApplySeoParams {
@@ -78,7 +78,7 @@ export function applyDynamicSeo({
   const isFr = lang === 'fr';
   const origin = window.location.origin;
   const basePath = `${origin}${window.location.pathname}`;
-  const storeName = 'Noblewatch';
+  const storeName = 'Qevorin';
 
   const approvedReviews = reviews.filter((r) => r.isApproved);
 
@@ -93,7 +93,7 @@ export function applyDynamicSeo({
       : `اطلب ${selectedProduct.name} بسعر ${selectedProduct.price} درهم مع توصيل مجاني 0 درهم بالمغرب، ضمان سنة رسمي، والدفع عند الاستلام بعد المعاينة.`;
     const description = clampMetaText(rawDesc, 158);
     const primaryImage = toAbsoluteUrl(
-      selectedProduct.images?.[0] || '/assets/watches_and_accessories_hero.jpg',
+      selectedProduct.images?.[0] || '/assets/qevorin_hero.jpg',
       origin
     );
     const allImages = (selectedProduct.images || [])
@@ -128,8 +128,8 @@ export function applyDynamicSeo({
         : Number(selectedProduct.rating || 4.9);
 
     const catInfo = CATEGORY_LABELS[selectedProduct.category] || {
-      ar: 'ساعات وإكسسوارات',
-      fr: 'Montres & Accessoires',
+      ar: 'السيارات، المنزل والإلكترونيات',
+      fr: 'Auto, Maison & Électronique',
     };
 
     const productSchema: Record<string, unknown> = {
@@ -241,13 +241,13 @@ export function applyDynamicSeo({
   // Homepage SEO
   const canonicalUrl = basePath;
   const title = isFr
-    ? 'Noblewatch | Montres & Accessoires de Luxe au Maroc'
-    : 'Noblewatch | متجر الساعات والإكسسوارات الفاخرة بالمغرب';
+    ? 'Qevorin | Accessoires Auto, Maison & Électronique au Maroc'
+    : 'Qevorin | متجر إكسسوارات السيارات والمنزل والإلكترونيات بالمغرب';
   const description = isFr
-    ? 'Découvrez nos montres de luxe et accessoires homme & femme au Maroc avec Noblewatch. Garantie 1 an, livraison gratuite 0 DH et paiement à la livraison.'
-    : 'تسوق أرقى ساعات اليد الفاخرة والإكسسوارات للرجال والنساء بالمغرب مع Noblewatch. جودة أصلية، ضمان سنة، توصيل مجاني 0 درهم والدفع عند الاستلام.';
+    ? 'Découvrez nos accessoires auto, articles maison et produits électroniques au Maroc avec Qevorin. Garantie 1 an, livraison gratuite 0 DH et paiement à la livraison.'
+    : 'تسوق أفضل إكسسوارات السيارات، مستلزمات المنزل، والإلكترونيات الحديثة بالمغرب مع Qevorin. جودة مضمونة، ضمان سنة، توصيل مجاني 0 درهم والدفع عند الاستلام.';
   const heroImage = toAbsoluteUrl(
-    settings?.heroImage || '/assets/watches_and_accessories_hero.jpg',
+    settings?.heroImage || '/assets/qevorin_hero.jpg',
     origin
   );
 
@@ -262,7 +262,7 @@ export function applyDynamicSeo({
   upsertMetaTag(
     'property',
     'og:image:alt',
-    isFr ? 'Collection montres et accessoires Noblewatch Maroc' : 'تشكيلة ساعات وإكسسوارات Noblewatch الفاخرة بالمغرب'
+    isFr ? 'Collection Auto, Maison & Électronique Qevorin Maroc' : 'تشكيلة Qevorin لإكسسوارات السيارات والمنزل والإلكترونيات بالمغرب'
   );
   upsertMetaTag('property', 'og:locale', isFr ? 'fr_MA' : 'ar_MA');
   upsertMetaTag('name', 'twitter:title', title);
@@ -284,7 +284,7 @@ export function applyDynamicSeo({
     '@type': 'OnlineStore',
     name: storeName,
     url: canonicalUrl,
-    logo: toAbsoluteUrl('/favicon.svg', origin),
+    logo: toAbsoluteUrl('/assets/qevorin_icon.png', origin),
     image: heroImage,
     description,
     areaServed: {
@@ -326,7 +326,7 @@ export function applyDynamicSeo({
     publishedProducts.length > 0
       ? {
           '@type': 'ItemList',
-          name: isFr ? 'Montres et Accessoires Populaires' : 'أبرز الساعات والإكسسوارات الفاخرة',
+          name: isFr ? 'Accessoires Auto, Maison & Électronique Populaires' : 'أبرز إكسسوارات السيارات والمنزل والإلكترونيات',
           itemListElement: publishedProducts.map((p, idx) => ({
             '@type': 'ListItem',
             position: idx + 1,

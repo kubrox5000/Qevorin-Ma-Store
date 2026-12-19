@@ -9,7 +9,7 @@ const INITIAL_GRID_COUNT = 16;
 const GRID_STEP = 16;
 
 export const ProductGrid: React.FC = () => {
-  const { products, selectedCategory, setSelectedCategory, searchQuery, isLoading } = useStore();
+  const { products, categories, selectedCategory, setSelectedCategory, searchQuery, isLoading } = useStore();
   const { isFr } = useLanguage();
   const deferredSearch = useDeferredValue(searchQuery);
   const [, startTransition] = useTransition();
@@ -70,6 +70,16 @@ export const ProductGrid: React.FC = () => {
     [filteredProducts, visibleCount, deferredSearch]
   );
 
+  const filterTabs = useMemo(() => {
+    if (categories && categories.length > 0) {
+      return categories.map((c) => ({
+        id: c.id,
+        label: isFr ? c.nameFr || c.name : c.name,
+      }));
+    }
+    return [{ id: 'all', label: isFr ? 'Tous les produits' : 'جميع المنتجات' }];
+  }, [categories, isFr]);
+
   return (
     <section id="products-section" className="py-12 bg-white border-b border-gray-200/80 scroll-mt-20">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -90,20 +100,14 @@ export const ProductGrid: React.FC = () => {
           </h2>
           <p className="text-xs sm:text-sm text-gray-600 mt-1">
             {isFr
-              ? 'Découvrez les modèles de montres de luxe les plus demandés au Maroc'
-              : 'إكتشف أفضل موديلات الساعات الفاخرة الأكثر طلباً في المغرب'}
+              ? 'Découvrez les accessoires auto, articles maison et produits électroniques les plus demandés au Maroc'
+              : 'إكتشف أفضل إكسسوارات السيارات، مستلزمات المنزل والإلكترونيات الأكثر طلباً في المغرب'}
           </p>
         </div>
 
         {/* Quick Category Filter Pills */}
         <div className="flex items-center gap-2 overflow-x-auto pb-4 mb-6 no-scrollbar">
-          {[
-            { id: 'all', label: isFr ? 'Tous les modèles' : 'جميع المعروضات' },
-            { id: 'men', label: isFr ? '👔 Montres Homme' : '👔 ساعات رجالية' },
-            { id: 'women', label: isFr ? '✨ Montres Femme' : '✨ ساعات نسائية' },
-            { id: 'men-accessories', label: isFr ? '💼 Accessoires Homme' : '💼 إكسسوارات رجالية' },
-            { id: 'women-accessories', label: isFr ? '💍 Accessoires Femme' : '💍 إكسسوارات نسائية' },
-          ].map((cat) => {
+          {filterTabs.map((cat) => {
             const active = selectedCategory === cat.id;
             return (
               <button
@@ -155,8 +159,8 @@ export const ProductGrid: React.FC = () => {
                 >
                   <span>
                     {isFr
-                      ? `Afficher tous les modèles (${filteredProducts.length - displayedProducts.length} restants)`
-                      : `عرض جميع الموديلات (${filteredProducts.length - displayedProducts.length} منتج إضافي)`}
+                      ? `Afficher tous les produits (${filteredProducts.length - displayedProducts.length} restants)`
+                      : `عرض جميع المنتجات (${filteredProducts.length - displayedProducts.length} منتج إضافي)`}
                   </span>
                   <ChevronDown className="w-4 h-4 text-[#996515]" />
                 </button>
@@ -174,7 +178,7 @@ export const ProductGrid: React.FC = () => {
             <p className="text-xs text-gray-500 max-w-md mx-auto mb-6">
               {isFr
                 ? 'Essayez de modifier votre recherche ou choisissez une autre catégorie.'
-                : 'جرب تغيير كلمات البحث أو اختيار فئة أخرى من الساعات أو الإكسسوارات المعروضة.'}
+                : 'جرب تغيير كلمات البحث أو اختيار فئة أخرى من إكسسوارات السيارات، المنزل أو الإلكترونيات المعروضة.'}
             </p>
             <button
               onClick={() => {

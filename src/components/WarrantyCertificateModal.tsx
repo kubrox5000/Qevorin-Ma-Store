@@ -29,14 +29,14 @@ export const WarrantyCertificateModal: React.FC<WarrantyCertificateModalProps> =
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [copiedLink, setCopiedLink] = useState(false);
 
-  const storeName = settings?.storeName || 'Noblewatch';
+  const storeName = settings?.storeName || 'Qevorin';
   const certificateSerial = `NW-WR-${order.orderNumber}`;
 
   const warrantyUrl = useMemo(() => {
     const origin =
       typeof window !== 'undefined' && window.location?.origin
         ? window.location.origin
-        : 'https://noblewatch.ma';
+        : 'https://qevorin.ma';
     return `${origin}/#warranty?id=${encodeURIComponent(order.orderNumber)}`;
   }, [order.orderNumber]);
 
@@ -106,12 +106,12 @@ export const WarrantyCertificateModal: React.FC<WarrantyCertificateModalProps> =
   const handleSendWhatsAppWarranty = () => {
     const msg =
       `✨ مرحباً ${order.customerName}،\n` +
-      `شكراً لثقتكم في متجر *${storeName}* ⌚\n\n` +
+      `شكراً لثقتكم في متجر *${storeName}* ✨\n\n` +
       `✅ نرسل لكم رابط *شهادة الضمان الرسمية لمدة سنة كاملة (12 شهراً)* ضد أي عطب مصنعي لطلبيتكم رقم *#${order.orderNumber}*:\n` +
       `➡ ${warrantyUrl}\n\n` +
       `▪ رقم الشهادة: ${certificateSerial}\n` +
       `▪ صالحة إلى غاية: ${expiryDateFormatted}\n` +
-      `نتمنى لكم تجربة استخدام فاخرة ✨`;
+      `نتمنى لكم تجربة استخدام مميزة ✨`;
 
     const waUrl = buildWhatsAppUrl(order.phone, msg);
     window.open(waUrl, '_blank', 'noopener,noreferrer');
@@ -160,20 +160,18 @@ export const WarrantyCertificateModal: React.FC<WarrantyCertificateModalProps> =
           <div className="border border-[#c5a869]/70 rounded-lg p-4 sm:p-7 space-y-5 print:p-4 print:space-y-2.5 relative overflow-hidden print:overflow-visible">
             {/* Subtle Center Watermark Emblem */}
             <div className="pointer-events-none absolute inset-0 flex items-center justify-center opacity-[0.035]">
-              <img src="/favicon.svg" alt="" className="w-72 h-72 print:w-56 print:h-56 object-contain" />
+              <img src="/assets/qevorin_icon.png" alt="" className="w-72 h-72 print:w-56 print:h-56 object-contain" />
             </div>
 
             {/* 1. Certificate Header: Complete Site Logo + Certificate Metadata */}
             <div className="relative flex flex-col sm:flex-row print:flex-row sm:items-center print:items-center justify-between gap-4 print:gap-2.5 border-b-2 border-[#c5a869]/60 pb-4 print:pb-2.5">
               {/* Complete Site Logo */}
               <div className="flex items-center gap-3.5" dir="ltr">
-                <div className="w-16 h-16 print:w-14 print:h-14 rounded-full p-0.5 bg-gradient-to-br from-[#dfb76c] via-[#c5a869] to-[#9d7e35] shadow-md flex-shrink-0 border border-[#8a5a00]/50">
-                  <img
-                    src="/favicon.svg"
-                    alt={`${storeName} Logo`}
-                    className="w-full h-full rounded-full object-contain bg-[#08090d]"
-                  />
-                </div>
+                <img
+                  src="/assets/qevorin_icon.png"
+                  alt={`${storeName} Logo`}
+                  className="w-16 h-16 print:w-14 print:h-14 rounded-2xl object-cover ring-2 ring-[#c5a869] shadow-md flex-shrink-0"
+                />
                 <div className="text-left">
                   <div className="text-3xl print:text-2xl font-serif font-black tracking-tight text-slate-950 leading-none flex items-baseline">
                     <span className="text-[#996515] font-serif italic tracking-tighter text-4xl print:text-3xl">
@@ -183,10 +181,10 @@ export const WarrantyCertificateModal: React.FC<WarrantyCertificateModalProps> =
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
                     <span className="text-[10px] tracking-widest text-[#7a5410] uppercase font-mono font-bold px-2 py-0.5 border border-[#c5a869] bg-[#fefaf0] rounded">
-                      GENEVE • MAROC
+                      QEVORIN • MAROC
                     </span>
                     <span className="text-[10px] uppercase font-mono tracking-wider text-slate-600">
-                      LUXURY TIMEPIECES
+                      AUTO • MAISON • TECH
                     </span>
                   </div>
                 </div>
@@ -221,7 +219,7 @@ export const WarrantyCertificateModal: React.FC<WarrantyCertificateModalProps> =
                     ضمان شامل لمدة سنة كاملة (12 شهراً) ضد أي عطب مصنعي
                   </div>
                   <p className="text-[11px] text-gray-300">
-                    تضمن {storeName} المنتج وجودة المحرك والتصنيع وفق أعلى المعايير
+                    تضمن {storeName} جودة المنتج والتصنيع والأداء وفق أعلى المعايير
                   </p>
                 </div>
               </div>
@@ -348,13 +346,13 @@ export const WarrantyCertificateModal: React.FC<WarrantyCertificateModalProps> =
               <ul className="list-disc pr-5 space-y-1 print:space-y-0.5">
                 <li>
                   يلتزم متجر <strong>{storeName}</strong> بضمان المنتج لمدة{' '}
-                  <strong>سنة كاملة (12 شهراً)</strong> من تاريخ الشراء ضد أي خلل أو عطب مصنعي في المحرك، العقارب، أو نظام التشغيل.
+                  <strong>سنة كاملة (12 شهراً)</strong> من تاريخ الشراء ضد أي خلل أو عطب مصنعي أو تقني في التشغيل.
                 </li>
                 <li>
                   في حال ثبوت أي عطب مصنعي خلال فترة الضمان، يتم إصلاح القطعة أو استبدالها بالكامل مجاناً دون أي مصاريف إضافية على الزبون.
                 </li>
                 <li>
-                  لا يشمل الضمان الأعطاب الناتجة عن الكسر، الصدمات القوية، الخدوش الخارجية للسوار أو الزجاج، أو سوء الاستخدام وتجاوز مقاومة الماء المسموحة.
+                  لا يشمل الضمان الأعطاب الناتجة عن الكسر، الصدمات القوية، الخدوش الخارجية، أو سوء الاستخدام والتوصيل الخاطئ.
                 </li>
                 <li>
                   تُعتبر هذه الوثيقة سارية المفعول رسمياً برقم الطلبية ورمز التحقق الرقمي (QR Code) المدون أدناه.
@@ -469,7 +467,7 @@ export const WarrantyCertificateModal: React.FC<WarrantyCertificateModalProps> =
                 <svg
                   viewBox="0 0 220 70"
                   className="w-40 h-14 print:w-36 print:h-11 text-slate-900"
-                  aria-label="التوقيع الرسمي لمتجر Noblewatch"
+                  aria-label="التوقيع الرسمي لمتجر Qevorin"
                 >
                   <path
                     d="M18 52 C26 22, 34 12, 38 46 C42 26, 55 15, 62 42 C66 28, 78 24, 86 38 C95 48, 108 18, 118 36 C125 46, 138 22, 148 34 C156 42, 174 28, 198 30"
@@ -498,7 +496,7 @@ export const WarrantyCertificateModal: React.FC<WarrantyCertificateModalProps> =
                   المدير العام وقسم الجودة — {storeName}
                 </div>
                 <span className="text-[9px] text-slate-500 font-mono" dir="ltr">
-                  {settings?.city || 'Casablanca, Maroc'} • {settings?.contactEmail || 'contact@noblewatch.ma'}
+                  {settings?.city || 'Casablanca, Maroc'} • {settings?.contactEmail || 'contact@qevorin.ma'}
                 </span>
               </div>
             </div>

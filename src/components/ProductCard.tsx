@@ -22,7 +22,6 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({ product, pr
   const [isHovered, setIsHovered] = useState(false);
 
   const reviewStats = reviewsStatsByProduct[product.id];
-  const displayReviewCount = reviewStats ? reviewStats.count : Number(product.reviewCount || 0);
   const displayRating = reviewStats ? reviewStats.avgRating : Number(product.rating || 5);
 
   const productColors = getProductColors(product);
@@ -30,7 +29,7 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({ product, pr
   const displayImage =
     (activeColor && typeof activeColor.imageIndex === 'number' && product.images?.[activeColor.imageIndex]) ||
     product.images?.[0] ||
-    '/assets/luxury_watch_hero.jpg';
+    '/assets/qevorin_hero.jpg';
 
   const handleQuickOrder = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -85,7 +84,7 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({ product, pr
           src={displayImage}
           alt={product.name}
           onError={(e) => {
-            (e.currentTarget as HTMLImageElement).src = '/assets/luxury_watch_hero.jpg';
+            (e.currentTarget as HTMLImageElement).src = '/assets/qevorin_hero.jpg';
           }}
           className={`w-full h-full object-cover rounded-xl transition-transform duration-500 ${
             isHovered ? 'scale-105' : 'scale-100'
@@ -106,7 +105,7 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({ product, pr
               setActiveProductId(product.id);
             }}
             className="p-3 rounded-full bg-white text-gray-900 shadow-xl hover:scale-110 transition-transform"
-            title={isFr ? 'Voir les détails' : 'معاينة تفاصيل الساعة'}
+            title={isFr ? 'Voir les détails' : 'معاينة تفاصيل المنتج'}
           >
             <Eye className="w-5 h-5 text-gray-800" />
           </button>
@@ -124,7 +123,6 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({ product, pr
           <div className="flex items-center gap-1 text-amber-500">
             <Star className="w-3 h-3 sm:w-3.5 sm:h-3.5 fill-amber-400 text-amber-400" />
             <span className="font-bold text-gray-800">{displayRating}</span>
-            <span className="text-gray-400 text-[10px] sm:text-xs">({displayReviewCount})</span>
           </div>
           <span className="hidden sm:inline font-mono text-[11px] text-gray-400">{product.sku}</span>
         </div>
@@ -134,11 +132,16 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({ product, pr
           <h3 className="text-xs sm:text-base font-bold text-gray-900 group-hover:text-[#996515] transition-colors line-clamp-2 leading-tight sm:leading-snug">
             {product.name}
           </h3>
-          {product.subtitle && (
-            <p className="hidden sm:block text-xs text-gray-500 mt-1 line-clamp-1">
-              {translateProductSubtitle(product.subtitle, lang)}
-            </p>
-          )}
+          {(() => {
+            const subtitleText = product.subtitle
+              ? translateProductSubtitle(product.subtitle, lang)
+              : '';
+            return subtitleText ? (
+              <p className="hidden sm:block text-xs text-gray-500 mt-1 line-clamp-1">
+                {subtitleText}
+              </p>
+            ) : null;
+          })()}
         </div>
 
         {/* Color Swatches */}

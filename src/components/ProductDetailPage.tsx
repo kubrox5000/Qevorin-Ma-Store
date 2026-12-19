@@ -1,11 +1,9 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
-  Star,
   ShieldCheck,
   Truck,
   RotateCcw,
   Zap,
-  ShoppingBag,
   Play,
   Maximize2,
   CheckCircle2,
@@ -22,10 +20,9 @@ import {
   Plus,
   Loader2,
   X,
-  Users,
-  MessageSquare,
+  Film,
 } from 'lucide-react';
-import { Product } from '../types';
+import { Product, WatchVideo } from '../types';
 import {
   formatPrice,
   getProductColors,
@@ -42,26 +39,80 @@ import {
   localizeProductFeature,
   translateProductSubtitle,
   translateProductDescription,
-  translateReviewComment,
-  translateCityName,
 } from '../i18n/storefront';
+import { VideoUploader } from './VideoUploader';
+import { getCachedVideoBlobUrl, getYouTubeEmbedUrl } from '../utils/videoStorage';
 
 interface ProductDetailPageProps {
   product: Product;
   onBack: () => void;
 }
 
+const ProductVideoPlayer: React.FC<{ vid: WatchVideo; fallbackTitle: string }> = ({
+  vid,
+  fallbackTitle,
+}) => {
+  const youtubeEmbed = getYouTubeEmbedUrl(vid.url);
+  const [playUrl, setPlayUrl] = useState<string>(vid.url);
+
+  useEffect(() => {
+    setPlayUrl(vid.url);
+    if (youtubeEmbed) return;
+    let isMounted = true;
+    getCachedVideoBlobUrl(vid.url).then((blobUrl) => {
+      if (isMounted && blobUrl) {
+        setPlayUrl(blobUrl);
+      }
+    });
+    return () => {
+      isMounted = false;
+    };
+  }, [vid.url, youtubeEmbed]);
+
+  const isVertical = vid.aspect === '9:16';
+
+  return (
+    <div className="relative w-full bg-black flex items-center justify-center overflow-hidden">
+      <div
+        className={
+          isVertical
+            ? 'relative aspect-[9/16] w-full max-w-[300px] sm:max-w-[320px] max-h-[500px] mx-auto bg-black'
+            : 'relative aspect-video w-full bg-black'
+        }
+      >
+        {youtubeEmbed ? (
+          <iframe
+            src={youtubeEmbed}
+            title={vid.title || fallbackTitle}
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+            allowFullScreen
+            className="w-full h-full border-0"
+          />
+        ) : (
+          <video
+            key={playUrl}
+            src={playUrl}
+            poster={vid.poster}
+            controls
+            playsInline
+            preload="metadata"
+            className={`w-full h-full ${isVertical ? 'object-contain' : 'object-cover'}`}
+          />
+        )}
+      </div>
+    </div>
+  );
+};
+
 export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ product, onBack }) => {
-  const { setCheckoutProduct, addToCart, reviews, settings, showToast, isAdmin, updateProduct } = useStore();
+  const { setCheckoutProduct, settings, categories, showToast, isAdmin, updateProduct } = useStore();
   const { lang, isFr } = useLanguage();
 
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [selectedColorIndex, setSelectedColorIndex] = useState(0);
   const [quantity, setQuantity] = useState(1);
   const [multiColors, setMultiColors] = useState<string[]>([]);
-  const [activeTab, setActiveTab] = useState<'desc' | 'care'>('desc');
   const [isZoomed, setIsZoomed] = useState(false);
-  const [reviewsLimit, setReviewsLimit] = useState(6);
 
   // Admin inline exclusive features management
   const [editingFeatureIdx, setEditingFeatureIdx] = useState<number | null>(null);
@@ -71,16 +122,85 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ product, o
   const [isSavingFeature, setIsSavingFeature] = useState(false);
   const [deletingFeatureIdx, setDeletingFeatureIdx] = useState<number | null>(null);
 
+  // Admin inline product videos management
+  const [isManagingVideos, setIsManagingVideos] = useState(false);
+  const [draftVideos, setDraftVideos] = useState<WatchVideo[]>(() =>
+    Array.isArray(product.videos) ? product.videos : []
+  );
+  const [isSavingVideos, setIsSavingVideos] = useState(false);
+  const [isUploadingVideo, setIsUploadingVideo] = useState(false);
+  const [deletingVideoIdx, setDeletingVideoIdx] = useState<number | null>(null);
+
   const productColors = useMemo(() => getProductColors(product), [product]);
   const activeColor = productColors[selectedColorIndex] || productColors[0];
 
   useEffect(() => {
     trackPixelViewContent(product);
+    setIsManagingVideos(false);
+    setDraftVideos(Array.isArray(product.videos) ? product.videos : []);
   }, [product.id]);
+
+  const handleOpenVideoManager = () => {
+    setDraftVideos(Array.isArray(product.videos) ? product.videos : []);
+    setIsManagingVideos(true);
+  };
+
+  const handleSaveVideos = async () => {
+    if (isSavingVideos || isUploadingVideo) return;
+    setIsSavingVideos(true);
+    try {
+      const res = await updateProduct(product.id, { videos: draftVideos });
+      if (res.ok) {
+        setIsManagingVideos(false);
+        showToast(
+          isFr
+            ? 'Vidéos du produit enregistrées avec succès'
+            : 'تم حفظ فيديوهات المنتج بنجاح',
+          'success'
+        );
+      } else {
+        showToast(
+          isFr
+            ? 'Impossible d’enregistrer les vidéos'
+            : 'تعذر حفظ الفيديوهات، يرجى المحاولة مجدداً',
+          'error'
+        );
+      }
+    } finally {
+      setIsSavingVideos(false);
+    }
+  };
+
+  const handleQuickDeleteVideo = async (idx: number) => {
+    if (deletingVideoIdx !== null || isSavingVideos) return;
+    setDeletingVideoIdx(idx);
+    try {
+      const current = Array.isArray(product.videos) ? product.videos : [];
+      const next = current.filter((_, i) => i !== idx);
+      const res = await updateProduct(product.id, { videos: next });
+      if (res.ok) {
+        showToast(
+          isFr ? 'Vidéo supprimée' : 'تم حذف الفيديو بنجاح',
+          'success'
+        );
+      } else {
+        showToast(
+          isFr ? 'Erreur lors de la suppression' : 'تعذر حذف الفيديو',
+          'error'
+        );
+      }
+    } finally {
+      setDeletingVideoIdx(null);
+    }
+  };
 
   // Sync multiColors when quantity or color changes
   useEffect(() => {
-    const defaultColor = activeColor?.name || productColors[0]?.name || 'أسود ملكي';
+    if (productColors.length === 0) {
+      setMultiColors([]);
+      return;
+    }
+    const defaultColor = activeColor?.name || productColors[0]?.name || 'افتراضي';
     setMultiColors((prev) => {
       const updated = [...prev];
       for (let i = updated.length; i < quantity; i++) {
@@ -108,7 +228,17 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ product, o
   };
 
   const handleInstantBuy = () => {
-    const defaultColor = activeColor ? activeColor.name : productColors[0]?.name || 'أسود ملكي';
+    if (productColors.length === 0) {
+      setCheckoutProduct({
+        product,
+        color: 'افتراضي',
+        quantity,
+        selectedColors: [],
+      });
+      return;
+    }
+
+    const defaultColor = activeColor ? activeColor.name : productColors[0]?.name || 'افتراضي';
     const finalColors = quantity > 1
       ? Array.from({ length: quantity }, (_, i) => multiColors[i] || productColors[i % productColors.length]?.name || defaultColor)
       : [defaultColor];
@@ -118,7 +248,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ product, o
     const formattedColor = quantity > 1
       ? (allSame
           ? `${translateColorName(finalColors[0], lang)} (${quantity} ${isFr ? 'pièces' : 'قطع'})`
-          : finalColors.map((c, i) => `${isFr ? 'Montre' : 'ساعة'} ${i + 1}: ${translateColorName(c, lang)}`).join(' + '))
+          : finalColors.map((c, i) => `${isFr ? 'Pièce' : 'قطعة'} ${i + 1}: ${translateColorName(c, lang)}`).join(' + '))
       : translateColorName(defaultColor, lang);
 
     setCheckoutProduct({
@@ -129,68 +259,21 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ product, o
     });
   };
 
-  const handleAddToCart = () => {
-    const defaultColor = activeColor ? activeColor.name : productColors[0]?.name || 'أسود ملكي';
-    const finalColors = quantity > 1
-      ? Array.from({ length: quantity }, (_, i) => multiColors[i] || productColors[i % productColors.length]?.name || defaultColor)
-      : [defaultColor];
-
-    const allSame = finalColors.length > 1 && finalColors.every((c) => c === finalColors[0]);
-
-    const formattedColor = quantity > 1
-      ? (allSame
-          ? `${translateColorName(finalColors[0], lang)} (${quantity} ${isFr ? 'pièces' : 'قطع'})`
-          : finalColors.map((c, i) => `${isFr ? 'Montre' : 'ساعة'} ${i + 1}: ${translateColorName(c, lang)}`).join(' + '))
-      : defaultColor;
-
-    const currentBundle = getBundlePriceForQuantity(product, quantity, lang);
-
-    addToCart(product, quantity, formattedColor, finalColors, currentBundle.bundleLabel);
-  };
-
   const handleShare = () => {
     if (navigator.share) {
       navigator.share({
         title: product.name,
         text: isFr
-          ? `${product.name} - Boutique Noblewatch Maroc`
-          : `${product.name} - متجر Noblewatch المغربي`,
+          ? `${product.name} - Boutique Qevorin Maroc`
+          : `${product.name} - متجر Qevorin المغربي`,
         url: window.location.href,
       }).catch(() => {});
     } else {
       navigator.clipboard.writeText(window.location.href);
       showToast(
-        isFr ? 'Lien du produit copié pour le partage' : 'تم نسخ رابط الساعة لمشاركته',
+        isFr ? 'Lien du produit copié pour le partage' : 'تم نسخ رابط المنتج لمشاركته',
         'info'
       );
-    }
-  };
-
-  // Product reviews (memoized)
-  const { productReviews, effectiveReviewCount, effectiveRating, fiveStarCount } = useMemo(() => {
-    const filtered = reviews.filter((r) => r.productId === product.id && r.isApproved);
-    const count = filtered.length > 0 ? filtered.length : Number(product.reviewCount || 0);
-    let sum = 0;
-    let fiveStars = 0;
-    for (let i = 0; i < filtered.length; i++) {
-      const r = Number(filtered[i].rating) || 5;
-      sum += r;
-      if (r === 5) fiveStars += 1;
-    }
-    const avg =
-      filtered.length > 0 ? Number((sum / filtered.length).toFixed(1)) : Number(product.rating || 5);
-    return {
-      productReviews: filtered,
-      effectiveReviewCount: count,
-      effectiveRating: avg,
-      fiveStarCount: fiveStars,
-    };
-  }, [reviews, product.id, product.reviewCount, product.rating]);
-
-  const scrollToProductReviews = () => {
-    const el = document.getElementById('product-reviews-section');
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   };
 
@@ -209,14 +292,13 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ product, o
             </button>
             <span>/</span>
             <span>
-              {product.category?.includes('accessories') ||
-              (product.categories && product.categories.includes('accessories'))
-                ? isFr
-                  ? 'Accessoires de luxe'
-                  : 'الإكسسوارات الفاخرة'
-                : isFr
-                ? 'Montres de luxe'
-                : 'ساعات اليد الفاخرة'}
+              {(() => {
+                const matchedCat = categories?.find((c) => c.id === product.category);
+                if (matchedCat) {
+                  return isFr ? matchedCat.nameFr || matchedCat.name : matchedCat.name;
+                }
+                return product.category;
+              })()}
             </span>
             <span>/</span>
             <span className="text-gray-900 font-bold truncate max-w-xs">{product.name}</span>
@@ -246,7 +328,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ product, o
                 src={product.images[activeImageIndex] || product.images[0]}
                 alt={product.name}
                 onError={(e) => {
-                  (e.target as HTMLImageElement).src = '/assets/watches_and_accessories_hero.jpg';
+                  (e.target as HTMLImageElement).src = '/assets/qevorin_hero.jpg';
                 }}
                 className={`w-full h-full object-contain rounded-xl transition-all duration-300 ${
                   isZoomed ? 'scale-150' : 'group-hover:scale-105'
@@ -296,7 +378,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ product, o
                     src={img}
                     alt={`زاوية ${idx + 1}`}
                     onError={(e) => {
-                      (e.target as HTMLImageElement).src = '/assets/watches_and_accessories_hero.jpg';
+                      (e.target as HTMLImageElement).src = '/assets/qevorin_hero.jpg';
                     }}
                     className="w-full h-full object-cover rounded-lg"
                   />
@@ -307,116 +389,48 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ product, o
 
           {/* Product Primary Details Column */}
           <div className={`lg:col-span-5 space-y-6 ${isFr ? 'text-left' : 'text-right'}`}>
-            {/* Title & SKU */}
+            {/* Title */}
             <div>
-              <div className="flex items-center justify-between text-xs text-gray-500 mb-2">
-                <span className="text-[#996515] font-mono font-bold tracking-wider">
-                  {isFr ? `Réf. modèle : ${product.sku}` : `رمز الموديل: ${product.sku}`}
-                </span>
-                <span className="text-emerald-800 bg-emerald-50 border border-emerald-300 px-2.5 py-0.5 rounded-full font-bold">
-                  {product.stock > 0
-                    ? isFr
-                      ? 'En stock au Maroc'
-                      : 'متوفر بالمخزون المغربي'
-                    : isFr
-                    ? 'Rupture temporaire'
-                    : 'نفد المخزون مؤقتاً'}
-                </span>
-              </div>
-
               <h1 className="text-2xl sm:text-3xl font-black text-gray-900 leading-tight">
                 {product.name}
               </h1>
 
-              {product.subtitle && (
-                <p className="text-sm text-gray-600 mt-2 leading-relaxed">
-                  {translateProductSubtitle(product.subtitle, lang)}
-                </p>
-              )}
-            </div>
-
-            {/* Ratings Bar */}
-            <div className="flex flex-wrap items-center justify-between gap-2 py-2.5 border-y border-gray-200">
-              <button
-                type="button"
-                onClick={scrollToProductReviews}
-                className="flex flex-wrap items-center gap-2.5 text-start group cursor-pointer"
-                title={isFr ? 'Voir les commentaires clients' : 'عرض تعليقات وتقييمات الزبناء'}
-              >
-                <div className="flex items-center gap-1 text-amber-500">
-                  {[...Array(5)].map((_, i) => (
-                    <Star
-                      key={i}
-                      className={`w-4 h-4 ${
-                        i < Math.round(effectiveRating)
-                          ? 'fill-amber-400 text-amber-400'
-                          : 'text-gray-300'
-                      }`}
-                    />
-                  ))}
-                </div>
-                <span className="text-sm font-black text-gray-900">{effectiveRating}</span>
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-xs font-bold text-amber-900 group-hover:bg-amber-100 transition-colors">
-                  <Users className="w-3.5 h-3.5 text-amber-600" />
-                  <span>
-                    {isFr
-                      ? `${effectiveReviewCount.toLocaleString('fr-FR')} clients ont commenté`
-                      : `${effectiveReviewCount.toLocaleString('en-US')} شخص علّقوا على هذه الساعة`}
-                  </span>
-                </span>
-                <span className="text-[11px] font-semibold text-[#996515] group-hover:underline">
-                  {isFr ? 'Lire les avis ↓' : 'قراءة التعليقات ↓'}
-                </span>
-              </button>
+              {(() => {
+                const subtitleText = product.subtitle
+                  ? translateProductSubtitle(product.subtitle, lang)
+                  : '';
+                return subtitleText ? (
+                  <p className="text-sm text-gray-600 mt-2 leading-relaxed">
+                    {subtitleText}
+                  </p>
+                ) : null;
+              })()}
             </div>
 
             {/* Moroccan Price Display */}
             <div className="p-4 rounded-2xl bg-[#fefaf0] border border-[#c5a869]/40 shadow-sm">
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between flex-wrap gap-2">
-                  <span className="text-xs font-medium text-gray-600">
-                    {isFr
-                      ? 'Prix spécial Paiement à la livraison :'
-                      : 'السعر الخاص بالدفع عند الاستلام:'}
-                  </span>
-
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-emerald-500/10 text-emerald-800 border border-emerald-500/30 text-xs font-bold whitespace-nowrap shadow-2xs">
-                    <Truck className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
-                    <span>{isFr ? 'Livraison gratuite 0 DH' : 'توصيل مجاني 0 درهم'}</span>
-                  </span>
-                </div>
-
-                <div className="flex items-baseline flex-wrap gap-x-3 gap-y-1">
-                  <span className="text-3xl sm:text-4xl font-black text-gray-900 whitespace-nowrap" dir="ltr">
-                    {formatPrice(product.price, lang)}
-                  </span>
-                  {product.originalPrice > product.price && (
-                    <span className="text-base text-gray-400 line-through whitespace-nowrap" dir="ltr">
-                      {formatPrice(product.originalPrice, lang)}
-                    </span>
-                  )}
-                </div>
+              <div className="flex items-center">
+                <span className="text-3xl sm:text-4xl font-black text-gray-900 whitespace-nowrap" dir="ltr">
+                  {formatPrice(product.price, lang)}
+                </span>
               </div>
 
               {/* Fast Reassurance */}
-              <div className="mt-3 pt-3 border-t border-[#c5a869]/20 flex items-center justify-between text-xs text-gray-700 font-semibold gap-2 flex-wrap">
-                <span className="flex items-center gap-1.5">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                  <span>{isFr ? 'Vérifiez votre montre avant de payer' : 'افحص ساعتك قبل أن تدفع'}</span>
+              <div className="mt-3 pt-3 border-t border-[#c5a869]/20 flex flex-col items-start gap-2.5 text-xs font-semibold">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-emerald-500/10 text-emerald-800 border border-emerald-500/30 text-xs font-bold whitespace-nowrap shadow-2xs">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
+                  <span>{isFr ? 'Vérifiez votre produit avant de payer' : 'افحص منتجك قبل أن تدفع'}</span>
                 </span>
-                <span className="flex items-center gap-1.5 text-[#8a5a00]">
-                  <ShieldCheck className="w-4 h-4 text-[#996515]" />
-                  <span>{isFr ? 'Certificat de garantie 1 an inclus' : 'شهادة ضمان لمدة سنة عند الشراء'}</span>
-                </span>
-                <span className="flex items-center gap-1.5 text-emerald-800 font-bold">
-                  <Gift className="w-4 h-4 text-emerald-700" />
-                  <span>{isFr ? 'Cadeau gratuit offert' : 'هدية مجانية عند الشراء'}</span>
+
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-emerald-500/10 text-emerald-800 border border-emerald-500/30 text-xs font-bold whitespace-nowrap shadow-2xs">
+                  <Truck className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
+                  <span>{isFr ? 'Livraison gratuite 0 DH' : 'توصيل مجاني 0 درهم'}</span>
                 </span>
               </div>
             </div>
 
-            {/* Colors Selector - Only displayed when 1 piece is selected */}
-            {quantity === 1 && (
+            {/* Colors Selector - Only displayed when product has colors and 1 piece is selected */}
+            {quantity === 1 && productColors.length > 0 && (
               <div className="space-y-2 animate-in fade-in duration-200">
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-gray-800 font-bold">
@@ -470,7 +484,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ product, o
                           : 'عروض باقات التوفير (اشتري أكثر ووفر أكثر):'}
                       </span>
                     </span>
-                    {currentBundle.savingsMAD > 0 && (
+                    {quantity > 1 && currentBundle.savingsMAD > 0 && (
                       <span className="text-[11px] font-black text-emerald-800 bg-emerald-100 border border-emerald-300 px-2.5 py-0.5 rounded-full flex items-center gap-1">
                         <span>
                           {isFr ? 'Économisez' : 'وفرت'} {formatPrice(currentBundle.savingsMAD, lang)}
@@ -480,8 +494,8 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ product, o
                     )}
                   </div>
 
-                  {/* 3 Tier Offer Cards */}
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {/* 2 Tier Offer Cards */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     {tierOffers.map((tier) => {
                       const isSelected = quantity === tier.quantity;
                       return (
@@ -553,8 +567,8 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ product, o
                     })}
                   </div>
 
-                  {/* When quantity > 1, show dedicated watch color selector */}
-                  {quantity > 1 && (
+                  {/* When quantity > 1 and product has colors, show dedicated color selector */}
+                  {quantity > 1 && productColors.length > 0 && (
                     <div className="pt-3 border-t border-[#c5a869]/20 space-y-3">
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-black text-gray-900 flex items-center gap-1.5">
@@ -562,11 +576,11 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ product, o
                           <span>
                             {isFr
                               ? `Couleurs du pack (${quantity} pièces) :`
-                              : `تحديد ألوان الساعات في الباقة (${quantity} قطع):`}
+                              : `تحديد ألوان القطع في باقتك (${quantity} قطع):`}
                           </span>
                         </span>
                         <span className="text-[11px] text-gray-500 font-semibold">
-                          {isFr ? 'Choisissez la couleur de chaque montre' : 'اختر لون كل ساعة على حدة'}
+                          {isFr ? 'Choisissez la couleur de chaque pièce' : 'اختر لون كل قطعة على حدة'}
                         </span>
                       </div>
 
@@ -587,7 +601,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ product, o
                                     {itemIdx + 1}
                                   </span>
                                   <span>
-                                    {isFr ? `Montre N° ${itemIdx + 1} :` : `لون الساعة رقم (${itemIdx + 1}):`}
+                                    {isFr ? `Pièce N° ${itemIdx + 1} :` : `لون القطعة رقم (${itemIdx + 1}):`}
                                   </span>
                                 </span>
                                 <span className="text-[11px] font-black text-[#996515] bg-[#c5a869]/15 border border-[#c5a869]/30 px-2.5 py-0.5 rounded-full">
@@ -633,7 +647,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ product, o
                         <div className="flex items-center gap-1.5 flex-wrap">
                           {multiColors.slice(0, quantity).map((cName, idx) => (
                             <span key={idx} className="bg-white px-2 py-0.5 rounded border border-gray-200 text-[#996515]">
-                              {isFr ? `Montre ${idx + 1}:` : `ساعة ${idx + 1}:`}{' '}
+                              {isFr ? `Pièce ${idx + 1}:` : `قطعة ${idx + 1}:`}{' '}
                               <strong className="text-gray-900">{translateColorName(cName, lang)}</strong>
                             </span>
                           ))}
@@ -674,30 +688,6 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ product, o
                 </span>
               </button>
 
-              <div className="grid grid-cols-2 gap-3">
-                <button
-                  onClick={handleAddToCart}
-                  className="flex items-center justify-center gap-2 py-3 rounded-xl bg-gray-100 hover:bg-gray-200 border border-gray-300 text-gray-800 font-bold text-xs transition cursor-pointer"
-                >
-                  <ShoppingBag className="w-4 h-4 text-[#996515]" />
-                  <span>{isFr ? 'Ajouter au panier' : 'أضف إلى السلة'}</span>
-                </button>
-
-                <a
-                  href={buildWhatsAppUrl(
-                    settings?.whatsappNumber,
-                    isFr
-                      ? `Bonjour, je souhaite commander la montre ${product.name} (Réf : ${product.sku}) couleur : ${translateColorName(activeColor?.name || '', lang)}`
-                      : `السلام عليكم، بغيت نطلب ساعة ${product.name} (رمز: ${product.sku}) بلون: ${translateColorName(activeColor?.name || 'الافتراضي', lang)}`
-                  )}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center justify-center gap-2 py-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-800 font-bold text-xs transition"
-                >
-                  <MessageCircle className="w-4 h-4 text-emerald-600" />
-                  <span>{isFr ? 'Commander via WhatsApp' : 'طلب مباشر عبر واتساب'}</span>
-                </a>
-              </div>
             </div>
 
             {/* 3 Pillars Summary Box */}
@@ -724,11 +714,11 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ product, o
                   {isFr ? (
                     <>
                       <strong className="text-gray-900">Vérification avant paiement :</strong> ouvrez le colis
-                      et inspectez la montre devant le livreur.
+                      et inspectez le produit devant le livreur.
                     </>
                   ) : (
                     <>
-                      <strong className="text-gray-900">معاينة قبل الدفع:</strong> تفتح الطرد وتفحص الساعة
+                      <strong className="text-gray-900">معاينة قبل الدفع:</strong> تفتح الطرد وتفحص المنتج
                       قبل تسليم المبلغ للموزع.
                     </>
                   )}
@@ -794,116 +784,205 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ product, o
         </div>
 
         {/* ================= SECTION 3: VIDEO SHOWCASE ================= */}
-        {product.videos && product.videos.length > 0 && (
+        {((product.videos && product.videos.length > 0) || isAdmin) && (
           <div
             id="video-section"
-            className={`rounded-3xl bg-white border border-gray-200 p-6 sm:p-10 space-y-6 shadow-sm ${
+            className={`rounded-3xl bg-white border border-gray-200 p-5 sm:p-10 space-y-6 shadow-sm ${
               isFr ? 'text-left' : 'text-right'
             }`}
           >
-            <div className="max-w-xl">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#fefaf0] text-xs font-bold text-[#996515] border border-[#c5a869]/30 mb-2">
-                <Play className="w-3.5 h-3.5 fill-[#b8860b] text-[#b8860b]" />
-                <span>{isFr ? 'Aperçu vidéo en direct' : 'معاينة حية ومباشرة'}</span>
-              </div>
-              <h2 className="text-2xl sm:text-3xl font-black text-gray-900">
-                {isFr ? 'Découvrez la montre de près 🎬' : 'اكتشف الساعة عن قرب 🎬'}
-              </h2>
-              <p className="text-xs sm:text-sm text-gray-600 mt-1">
-                {isFr
-                  ? 'Admirez le mouvement des aiguilles, les reflets du cadran et la finition du bracelet avant d’acheter'
-                  : 'شاهد حركة العقارب، وانعكاس الضوء على المينا الكريستالية، ودقة تفاصيل السوار قبل الشراء'}
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {product.videos.map((vid, idx) => (
-                <div
-                  key={idx}
-                  className="relative rounded-2xl bg-white border border-gray-200 overflow-hidden shadow-md flex flex-col justify-between"
-                >
-                  <div className="relative aspect-video w-full bg-black flex items-center justify-center">
-                    <video
-                      src={vid.url}
-                      poster={vid.poster}
-                      controls
-                      playsInline
-                      preload="metadata"
-                      className="w-full h-full object-cover"
-                    />
-                  </div>
-
-                  <div className="p-4 bg-gray-50 flex items-center justify-between border-t border-gray-200">
-                    <div>
-                      <h4 className="text-sm font-bold text-gray-900">{vid.title}</h4>
-                      <span className="text-[11px] text-gray-500">
-                        {isFr ? 'Vidéo démonstrative HD' : 'فيديو توضيحي بدقة عالية'}
-                      </span>
-                    </div>
-                    {vid.duration && (
-                      <span className="text-xs font-mono font-bold text-[#996515] bg-[#fefaf0] px-2.5 py-1 rounded-full border border-[#c5a869]/30">
-                        {vid.duration}
-                      </span>
-                    )}
-                  </div>
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+              <div className="max-w-xl">
+                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#fefaf0] text-xs font-bold text-[#996515] border border-[#c5a869]/30 mb-2">
+                  <Play className="w-3.5 h-3.5 fill-[#b8860b] text-[#b8860b]" />
+                  <span>{isFr ? 'Aperçu vidéo en direct' : 'معاينة حية ومباشرة'}</span>
                 </div>
-              ))}
+                <h2 className="text-2xl sm:text-3xl font-black text-gray-900">
+                  {isFr ? 'Découvrez le produit de près' : 'اكتشف المنتج عن قرب'}
+                </h2>
+                <p className="text-xs sm:text-sm text-gray-600 mt-1">
+                  {isFr
+                    ? 'Découvrez la qualité des matériaux, les finitions et chaque détail pratique avant d’acheter'
+                    : 'شاهد جودة التصنيع، التصميم العصري، وأدق التفاصيل العملية قبل الشراء'}
+                </p>
+              </div>
+
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (isManagingVideos) {
+                      setIsManagingVideos(false);
+                    } else {
+                      handleOpenVideoManager();
+                    }
+                  }}
+                  disabled={isUploadingVideo || isSavingVideos}
+                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#fefaf0] hover:bg-[#c5a869]/20 text-[#996515] border border-[#c5a869]/50 text-xs sm:text-sm font-bold transition cursor-pointer self-start sm:self-auto disabled:opacity-50"
+                >
+                  {isManagingVideos ? (
+                    <>
+                      <X className="w-4 h-4" />
+                      <span>{isFr ? 'Fermer l’éditeur' : 'إغلاق إدارة الفيديوهات'}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Plus className="w-4 h-4" />
+                      <span>
+                        {isFr ? 'Ajouter / gérer les vidéos' : 'إضافة / إدارة الفيديوهات'}
+                      </span>
+                    </>
+                  )}
+                </button>
+              )}
             </div>
+
+            {isAdmin && isManagingVideos && (
+              <div className="rounded-2xl bg-[#11131a] border border-[#c5a869]/40 p-4 sm:p-6 space-y-5 shadow-lg text-right" dir="rtl">
+                <VideoUploader
+                  videos={draftVideos}
+                  onChange={setDraftVideos}
+                  productImages={product.images || []}
+                  maxVideos={8}
+                  onUploadingChange={setIsUploadingVideo}
+                />
+
+                <div className="flex flex-wrap items-center justify-end gap-2.5 pt-3 border-t border-white/10">
+                  <button
+                    type="button"
+                    onClick={() => setIsManagingVideos(false)}
+                    disabled={isSavingVideos || isUploadingVideo}
+                    className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-bold text-gray-200 transition cursor-pointer disabled:opacity-50"
+                  >
+                    {isFr ? 'Annuler' : 'إلغاء'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSaveVideos}
+                    disabled={isSavingVideos || isUploadingVideo}
+                    className="inline-flex items-center gap-2 px-5 py-2 rounded-xl gold-gradient-bg text-black font-black text-xs sm:text-sm shadow hover:brightness-110 transition cursor-pointer disabled:opacity-50"
+                  >
+                    {isSavingVideos ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <span>{isFr ? 'Enregistrement...' : 'جاري الحفظ...'}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Check className="w-4 h-4" />
+                        <span>
+                          {isUploadingVideo
+                            ? isFr
+                              ? 'Upload en cours...'
+                              : 'انتظر اكتمال الرفع...'
+                            : isFr
+                              ? 'Enregistrer les vidéos'
+                              : 'حفظ الفيديوهات'}
+                        </span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {product.videos && product.videos.length > 0 ? (
+              <div
+                className={`grid grid-cols-1 gap-6 ${
+                  product.videos.length > 1 ? 'md:grid-cols-2' : 'max-w-3xl mx-auto'
+                }`}
+              >
+                {product.videos.map((vid, idx) => (
+                  <div
+                    key={`${vid.url}-${idx}`}
+                    className="relative rounded-2xl bg-white border border-gray-200 overflow-hidden shadow-md flex flex-col justify-between"
+                  >
+                    <ProductVideoPlayer vid={vid} fallbackTitle={product.name} />
+
+                    <div className="p-4 bg-gray-50 flex items-center justify-between gap-3 border-t border-gray-200">
+                      <div className="min-w-0">
+                        <h4 className="text-sm font-bold text-gray-900 truncate">
+                          {vid.title || product.name}
+                        </h4>
+                        <span className="text-[11px] text-gray-500">
+                          {isFr ? 'Vidéo démonstrative HD' : 'فيديو توضيحي بدقة عالية'}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-2 flex-shrink-0">
+                        {vid.duration && (
+                          <span className="text-xs font-mono font-bold text-[#996515] bg-[#fefaf0] px-2.5 py-1 rounded-full border border-[#c5a869]/30">
+                            {vid.duration}
+                          </span>
+                        )}
+
+                        {isAdmin && !isManagingVideos && (
+                          <button
+                            type="button"
+                            onClick={() => handleQuickDeleteVideo(idx)}
+                            disabled={deletingVideoIdx !== null}
+                            className="p-1.5 rounded-lg text-rose-600 hover:text-white bg-rose-50 hover:bg-rose-600 border border-rose-200 transition cursor-pointer disabled:opacity-50"
+                            title={isFr ? 'Supprimer cette vidéo' : 'حذف هذا الفيديو'}
+                          >
+                            {deletingVideoIdx === idx ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <Trash2 className="w-3.5 h-3.5" />
+                            )}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              isAdmin &&
+              !isManagingVideos && (
+                <div className="rounded-2xl border-2 border-dashed border-[#c5a869]/40 bg-[#fefaf0]/60 p-8 text-center space-y-3">
+                  <div className="w-12 h-12 rounded-2xl bg-[#fefaf0] border border-[#c5a869]/40 flex items-center justify-center text-[#996515] mx-auto">
+                    <Film className="w-6 h-6" />
+                  </div>
+                  <div className="space-y-1">
+                    <p className="text-sm font-bold text-gray-900">
+                      {isFr
+                        ? 'Aucune vidéo ajoutée à ce produit'
+                        : 'لا توجد فيديوهات لهذا المنتج بعد'}
+                    </p>
+                    <p className="text-xs text-gray-600">
+                      {isFr
+                        ? 'Ajoutez des vidéos depuis votre appareil ou des liens YouTube pour augmenter la confiance des clients.'
+                        : 'ارفع فيديو من هاتفك أو حاسوبك أو أضف رابط يوتيوب لعرضه للزبناء داخل صفحة المنتج.'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleOpenVideoManager}
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl gold-gradient-bg text-black font-black text-xs sm:text-sm shadow hover:brightness-110 transition cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>{isFr ? 'Ajouter une vidéo' : 'إضافة فيديو للمنتج'}</span>
+                  </button>
+                </div>
+              )
+            )}
           </div>
         )}
 
-        {/* ================= SECTION 4 & 5: SPECS & RICH DESCRIPTION TABS ================= */}
+        {/* ================= SECTION 4: DESCRIPTION & FEATURES ================= */}
         <div className="rounded-3xl bg-white border border-gray-200 overflow-hidden shadow-sm">
-          {/* Tabs Navigation */}
-          <div className="p-2.5 sm:px-6 sm:py-3 border-b border-gray-200 bg-gray-50/90">
-            <div className="grid grid-cols-2 sm:inline-flex items-stretch gap-2">
-              <button
-                type="button"
-                onClick={() => setActiveTab('desc')}
-                className={`flex items-center justify-center gap-1.5 sm:gap-2 py-2.5 px-3 sm:px-5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer text-center leading-snug border ${
-                  activeTab === 'desc'
-                    ? 'bg-white text-[#8a5a00] border-[#c5a869]/50 shadow-sm'
-                    : 'bg-transparent border-transparent text-gray-600 hover:text-gray-900 hover:bg-white/60'
-                }`}
-              >
-                <Sparkles
-                  className={`w-4 h-4 flex-shrink-0 ${
-                    activeTab === 'desc' ? 'text-[#b8860b]' : 'text-gray-400'
-                  }`}
-                />
-                <span>
-                  {isFr
-                    ? 'Description & Détails'
-                    : product.category?.includes('accessories') || product.categories?.includes('accessories')
-                    ? 'وصف المنتج ومميزاته'
-                    : 'وصف الساعة ومميزاتها'}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab('care')}
-                className={`flex items-center justify-center gap-1.5 sm:gap-2 py-2.5 px-3 sm:px-5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer text-center leading-snug border ${
-                  activeTab === 'care'
-                    ? 'bg-white text-[#8a5a00] border-[#c5a869]/50 shadow-sm'
-                    : 'bg-transparent border-transparent text-gray-600 hover:text-gray-900 hover:bg-white/60'
-                }`}
-              >
-                <ShieldCheck
-                  className={`w-4 h-4 flex-shrink-0 ${
-                    activeTab === 'care' ? 'text-emerald-600' : 'text-gray-400'
-                  }`}
-                />
-                <span>{isFr ? 'Utilisation & Garantie' : 'إرشادات الاستخدام والضمان'}</span>
-              </button>
-            </div>
+          {/* Section Header */}
+          <div className={`px-6 py-4 border-b border-gray-200 bg-gray-50/90 flex items-center gap-2 ${isFr ? 'text-left' : 'text-right'}`}>
+            <Sparkles className="w-4 h-4 flex-shrink-0 text-[#b8860b]" />
+            <h2 className="text-sm sm:text-base font-bold text-[#8a5a00]">
+              {isFr ? 'Description & Détails' : 'وصف المنتج ومميزاته'}
+            </h2>
           </div>
 
-          {/* Tab Content */}
+          {/* Section Content */}
           <div className={`p-6 sm:p-10 ${isFr ? 'text-left' : 'text-right'}`}>
-            {/* 1. Description & Features */}
-            {activeTab === 'desc' && (
-              <div className="space-y-6 max-w-4xl">
+            {/* Description & Features */}
+            <div className="space-y-6 max-w-4xl">
                 <div>
                   <h3 className="text-xl font-bold text-gray-900 mb-3">
                     {isFr ? 'À propos de ce modèle' : 'عن هذا الموديل'}
@@ -1167,189 +1246,6 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ product, o
                   );
                 })()}
               </div>
-            )}
-
-            {/* 4. Care & Warranty */}
-            {activeTab === 'care' && (() => {
-              const isAccessory =
-                product.category?.includes('accessories') ||
-                Boolean(product.categories?.includes('accessories'));
-              return (
-                <div className="max-w-3xl space-y-4 text-xs sm:text-sm text-gray-700 leading-relaxed">
-                  <h3 className="text-xl font-bold text-gray-900 mb-2">
-                    {isFr
-                      ? 'Conditions de garantie & entretien'
-                      : isAccessory
-                      ? 'شروط الضمان والعناية بالإكسسوار'
-                      : 'شروط الضمان والعناية بالساعة'}
-                  </h3>
-                  <p>
-                    {isFr
-                      ? isAccessory
-                        ? "Chaque accessoire Noblewatch est fabriqué avec des matériaux sélectionnés (cuir véritable, acier inoxydable 316L et pierres naturelles). Pour préserver son éclat pendant des années :"
-                        : "Chaque montre Noblewatch est fabriquée en acier inoxydable de haute qualité avec un placage durable. Pour préserver son éclat pendant des années :"
-                      : isAccessory
-                      ? 'كل إكسسوار في Noblewatch مصنوع من خامات منتقاة بعناية (الجلد الطبيعي، الفولاذ المقاوم للصدأ 316L، والأحجار الطبيعية). للحفاظ على جودته ولمعانه:'
-                      : 'ساعة Noblewatch مصنوعة من أجود أنواع الفولاذ المقاوم للصدأ ومطلية بتقنيات كهربائية متقدمة. للحفاظ على لمعانها لعشرات السنين:'}
-                  </p>
-                  <ul className={`list-disc list-inside space-y-2 text-gray-700 ${isFr ? 'pl-2' : 'pr-2'}`}>
-                    {isFr ? (
-                      isAccessory ? (
-                        <>
-                          <li>Évitez le contact direct avec les parfums concentrés, le chlore ou produits chimiques.</li>
-                          <li>Essuyez les parties métalliques et le cuir avec un chiffon doux et sec après usage.</li>
-                          <li>Rangez votre bracelet dans son pochon ou coffret à l’abri de l’humidité excessive.</li>
-                          <li>La garantie couvre tout défaut de fabrication du fermoir ou du matériau pendant 1 an via votre certificat officiel.</li>
-                        </>
-                      ) : (
-                        <>
-                          <li>Évitez le contact direct avec les parfums concentrés ou produits chimiques.</li>
-                          <li>Nettoyez le verre et le boîtier avec un chiffon doux en microfibre.</li>
-                          <li>Assurez-vous que la couronne est bien fermée avant tout contact avec l’eau.</li>
-                          <li>La garantie couvre tout défaut de fabrication du mouvement avec réparation ou remplacement gratuit pendant 1 an via votre certificat de garantie officiel remis à l’achat.</li>
-                        </>
-                      )
-                    ) : isAccessory ? (
-                      <>
-                        <li>تجنب تعريض السوار مباشرة للعطور المركزة أو المواد الكيميائية للحفاظ على ثبات اللون.</li>
-                        <li>امسح الأجزاء المعدنية والجلد بقطعة قماش ناعمة وجافة بعد الاستعمال.</li>
-                        <li>يُفضل حفظ السوار في علبته الخاصة بعيداً عن الرطوبة العالية.</li>
-                        <li>عند شراء أي منتج يحصل الزبون على شهادة ضمان رسمية لمدة سنة كاملة ضد أي عيب مصنعي في القفل أو الخامة.</li>
-                      </>
-                    ) : (
-                      <>
-                        <li>تجنب تعريض الساعة مباشرة للعطور المركزة أو المنظفات الكيميائية الحارقة.</li>
-                        <li>امسح زجاج وهيكل الساعة بقطعة قماش ناعمة (Microfiber) عند الحاجة.</li>
-                        <li>تأكد من إحكام إغلاق تاج ضبط الوقت (Crown) قبل أي تلامس مع الماء.</li>
-                        <li>عند شراء أي منتج يحصل الزبون على شهادة ضمان رسمية لمدة سنة كاملة تشمل صيانة أو استبدال أي عطب مصنعي في المحرك مجاناً.</li>
-                      </>
-                    )}
-                  </ul>
-                </div>
-              );
-            })()}
-          </div>
-        </div>
-
-        {/* ================= SECTION 6: CUSTOMER REVIEWS ================= */}
-        <div
-          id="product-reviews-section"
-          className={`rounded-3xl bg-white border border-gray-200 p-6 sm:p-10 space-y-6 shadow-sm scroll-mt-24 ${
-            isFr ? 'text-left' : 'text-right'
-          }`}
-        >
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div className="space-y-2">
-              <div className="inline-flex items-center gap-1.5 text-xs text-[#996515] font-bold">
-                <Star className="w-4 h-4 fill-amber-400 text-amber-400" />
-                <span>{isFr ? 'Avis vérifiés des acheteurs' : 'تقييمات وتعليقات موثقة من مشترين حقيقيين'}</span>
-              </div>
-              <h2 className="text-2xl sm:text-3xl font-black text-gray-900">
-                {isFr
-                  ? product.category?.includes('accessories') || product.categories?.includes('accessories')
-                    ? 'Avis de nos clients sur ce produit ⭐'
-                    : 'Avis de nos clients sur cette montre ⭐'
-                  : product.category?.includes('accessories') || product.categories?.includes('accessories')
-                  ? 'شنو قالو زبناءنا على هاد المنتج؟ ⭐'
-                  : 'شنو قالو زبناءنا على الساعة؟ ⭐'}
-              </h2>
-              <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-xs font-extrabold text-emerald-800">
-                  <MessageSquare className="w-3.5 h-3.5 text-emerald-600" />
-                  <span>
-                    {isFr
-                      ? `${effectiveReviewCount.toLocaleString('fr-FR')} personnes ont commenté ce modèle`
-                      : `عدد الأشخاص الذين علّقوا: ${effectiveReviewCount.toLocaleString('en-US')} زبون`}
-                  </span>
-                </span>
-                {productReviews.length > 0 && (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-gray-100 border border-gray-200 text-[11px] font-bold text-gray-700">
-                    <span>
-                      {isFr
-                        ? `${fiveStarCount.toLocaleString('fr-FR')} avis 5★`
-                        : `${fiveStarCount.toLocaleString('en-US')} تقييم 5 نجوم`}
-                    </span>
-                  </span>
-                )}
-              </div>
-            </div>
-
-            <div className="flex items-center gap-3.5 bg-[#fefaf0] border border-[#c5a869]/35 px-5 py-3 rounded-2xl shadow-xs self-start md:self-auto">
-              <div className="text-center">
-                <span className="text-3xl font-black text-amber-600 block leading-none">{effectiveRating}</span>
-                <span className="text-[10px] text-gray-500 font-bold">{isFr ? 'sur 5' : 'من 5'}</span>
-              </div>
-              <div className={`space-y-1 ${isFr ? 'text-left' : 'text-right'}`}>
-                <div className="flex items-center gap-1 text-amber-500">
-                  {[...Array(5)].map((_, i) => (
-                    <Star key={i} className="w-3.5 h-3.5 fill-amber-400" />
-                  ))}
-                </div>
-                <span className="text-xs text-gray-900 font-extrabold block">
-                  {isFr
-                    ? `Basé sur ${effectiveReviewCount.toLocaleString('fr-FR')} commentaires`
-                    : `بناءً على ${effectiveReviewCount.toLocaleString('en-US')} تعليق وتقييم`}
-                </span>
-                <span className="text-[10px] text-emerald-700 font-bold block">
-                  {isFr ? '100% achats livrés au Maroc ✓' : 'تجارب مؤكدة لزبناء المغرب ✓'}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {productReviews.length > 0 ? (
-              <>
-                {productReviews.slice(0, reviewsLimit).map((rev) => (
-                  <div
-                    key={rev.id}
-                    className="p-5 rounded-2xl bg-gray-50 border border-gray-200 space-y-3"
-                  >
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-1 text-amber-500">
-                        {[...Array(rev.rating)].map((_, i) => (
-                          <Star key={i} className="w-3.5 h-3.5 fill-amber-400" />
-                        ))}
-                      </div>
-                      <span className="text-xs text-gray-500">{rev.date}</span>
-                    </div>
-
-                    <p className="text-sm text-gray-800 leading-relaxed font-normal italic">
-                      "{translateReviewComment(rev.comment, lang)}"
-                    </p>
-
-                    <div className="flex items-center justify-between pt-2 border-t border-gray-200 text-xs">
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-gray-900">{rev.author}</span>
-                        <span className="text-gray-500 font-normal">({translateCityName(rev.city, lang)})</span>
-                      </div>
-                      <span className="text-[11px] text-emerald-800 font-bold bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                        {isFr ? 'Acheteur vérifié ✓' : 'مشتري مؤكد ✓'}
-                      </span>
-                    </div>
-                  </div>
-                ))}
-
-                {productReviews.length > reviewsLimit && (
-                  <div className="col-span-1 md:col-span-2 text-center pt-3">
-                    <button
-                      onClick={() => setReviewsLimit((prev) => prev + 6)}
-                      className="px-6 py-2.5 rounded-xl border border-gray-300 bg-white hover:bg-gray-50 text-xs font-bold text-gray-800 transition shadow-sm cursor-pointer"
-                    >
-                      {isFr
-                        ? `Voir plus d'avis (+6 sur ${productReviews.length})`
-                        : `عرض المزيد من التقييمات لهذا الموديل (+6 من أصل ${productReviews.length} تقييم)`}
-                    </button>
-                  </div>
-                )}
-              </>
-            ) : (
-              <div className="col-span-2 text-center py-8 text-gray-500 text-xs">
-                {isFr
-                  ? 'Soyez le premier à évaluer cette montre après réception !'
-                  : 'كن أول من يقيّم هذه الساعة بعد استلامها!'}
-              </div>
-            )}
           </div>
         </div>
 
@@ -1419,8 +1315,8 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ product, o
               </h3>
               <p className="text-xs text-gray-600 leading-relaxed">
                 {isFr
-                  ? 'Ouvrez le colis devant le livreur, vérifiez votre montre puis réglez en espèces.'
-                  : 'يسلمك الموزع الساعة، تفتحها وتتأكد من جودتها ثم تدفع المبلغ المتفق عليه نقداً.'}
+                  ? 'Ouvrez le colis devant le livreur, vérifiez votre produit puis réglez en espèces.'
+                  : 'يسلمك الموزع الطلب، تفتحه وتتأكد من جودته ثم تدفع المبلغ المتفق عليه نقداً.'}
               </p>
             </div>
           </div>
@@ -1445,10 +1341,10 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ product, o
       <div className="lg:hidden fixed bottom-0 inset-x-0 bg-white/95 backdrop-blur-md border-t border-gray-200/90 px-3 py-2.5 z-40 shadow-2xl flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
           <img
-            src={product.images[activeImageIndex] || product.images[0] || '/assets/luxury_watch_hero.jpg'}
+            src={product.images[activeImageIndex] || product.images[0] || '/assets/qevorin_hero.jpg'}
             alt={product.name}
             onError={(e) => {
-              (e.currentTarget as HTMLImageElement).src = '/assets/luxury_watch_hero.jpg';
+              (e.currentTarget as HTMLImageElement).src = '/assets/qevorin_hero.jpg';
             }}
             className="w-10 h-10 rounded-lg object-cover border border-gray-200 flex-shrink-0 shadow-xs"
           />
@@ -1473,7 +1369,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ product, o
               settings?.whatsappNumber,
               isFr
                 ? `Bonjour, je souhaite commander ${product.name} (Réf : ${product.sku})`
-                : `السلام عليكم، بغيت نطلب ساعة ${product.name} (رمز: ${product.sku})`
+                : `السلام عليكم، بغيت نطلب المنتج ${product.name} (رمز: ${product.sku})`
             )}
             target="_blank"
             rel="noopener noreferrer"

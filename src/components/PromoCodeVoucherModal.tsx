@@ -103,15 +103,15 @@ export const PromoCodeVoucherModal: React.FC<PromoCodeVoucherModalProps> = ({
   const [copiedMsg, setCopiedMsg] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
 
-  const storeName = settings?.storeName || 'Noblewatch';
+  const storeName = settings?.storeName || 'Qevorin';
   const storeCity = normalizeMoroccanCityName(settings?.city || 'الدار البيضاء') || 'الدار البيضاء';
-  const storeEmail = settings?.contactEmail || 'contact@noblewatch.ma';
+  const storeEmail = settings?.contactEmail || 'contact@qevorin.ma';
   const storePhone = sanitizePhoneText(settings?.whatsappNumber || settings?.contactPhone) || '+212612345678';
   const storeUrl = useMemo(() => {
     if (typeof window !== 'undefined' && window.location?.origin) {
       return window.location.origin;
     }
-    return 'https://noblewatch.ma';
+    return 'https://qevorin.ma';
   }, []);
 
   const isFr = voucherLang === 'fr';
@@ -161,9 +161,9 @@ export const PromoCodeVoucherModal: React.FC<PromoCodeVoucherModalProps> = ({
           ? `✅ *Condition :* Valable dès ${minOrder} MAD d'achat.\n\n`
           : `✅ *Condition :* Valable sur toute la boutique sans minimum d'achat.\n\n`) +
         `✍ *Comment l'utiliser :*\n` +
-        `1. Choisissez votre montre sur ${storeUrl}\n` +
+        `1. Choisissez votre article sur ${storeUrl}\n` +
         `2. Dans la fenêtre de commande, saisissez *${promo.code}* et cliquez sur Appliquer\n` +
-        `3. Profitez de la réduction + Livraison gratuite 0 DH + Cadeau offert + Garantie 1 an ⌚`
+        `3. Profitez de la réduction + Livraison gratuite 0 DH + Cadeau offert + Garantie 1 an ✨`
       );
     }
     return (
@@ -174,9 +174,9 @@ export const PromoCodeVoucherModal: React.FC<PromoCodeVoucherModalProps> = ({
         ? `✅ *الشرط:* صالح للطلبيات ابتداءً من ${minOrder} درهم.\n\n`
         : `✅ *الشرط:* صالح على جميع منتجات المتجر بدون حد أدنى للطلب.\n\n`) +
       `✍ *كيفية الاستعمال:*\n` +
-      `1. اختر ساعتك المفضلة من الموقع: ${storeUrl}\n` +
+      `1. اختر منتجك المفضل من الموقع: ${storeUrl}\n` +
       `2. في صفحة تأكيد الطلب، أدخل الرمز *${promo.code}* في خانة «رمز التخفيض» واضغط «تطبيق»\n` +
-      `3. سيُخصم المبلغ فوراً مع توصيل مجاني 0 درهم + هدية مجانية + شهادة ضمان لمدة سنة ⌚`
+      `3. سيُخصم المبلغ فوراً مع توصيل مجاني 0 درهم + هدية مجانية + شهادة ضمان لمدة سنة ✨`
     );
   }, [discountDisplay, isFr, minOrder, promo.code, storeName, storeUrl]);
 
@@ -290,7 +290,7 @@ export const PromoCodeVoucherModal: React.FC<PromoCodeVoucherModalProps> = ({
 
       // 3. Header: Logo + Store Name + Tagline
       const [logoImg, qrImg] = await Promise.all([
-        loadImage('/favicon.svg'),
+        loadImage('/assets/qevorin_icon.png'),
         qrDataUrl ? loadImage(qrDataUrl) : Promise.resolve(null),
       ]);
 
@@ -324,7 +324,7 @@ export const PromoCodeVoucherModal: React.FC<PromoCodeVoucherModalProps> = ({
 
       ctx.fillStyle = isDark ? '#dfbe74' : '#8a5a00';
       ctx.font = '700 18px "Cairo", sans-serif';
-      ctx.fillText('GENEVE • MAROC  |  LUXURY WATCHES & ACCESSORIES', W / 2, 274);
+      ctx.fillText('QEVORIN • MAROC  |  AUTO • MAISON • ÉLECTRONIQUE', W / 2, 274);
 
       // VIP Badge Pill
       const badgeW = 430;
@@ -413,7 +413,7 @@ export const PromoCodeVoucherModal: React.FC<PromoCodeVoucherModalProps> = ({
             : `✓ صالح على جميع المنتجات للطلبيات ابتداءً من ${minOrder} درهم`
           : isFr
           ? '✓ Valable sur toute la boutique sans minimum d’achat'
-          : '✓ صالح على جميع ساعات وإكسسوارات المتجر بدون حد أدنى للطلب',
+          : '✓ صالح على جميع منتجات المتجر بدون حد أدنى للطلب',
         W / 2,
         boxY + 344
       );
@@ -452,12 +452,12 @@ export const PromoCodeVoucherModal: React.FC<PromoCodeVoucherModalProps> = ({
 
       const steps = isFr
         ? [
-            'Choisissez votre montre ou accessoire sur le site et cliquez sur « Commander ».',
+            'Choisissez votre produit (auto, maison ou électronique) sur le site et cliquez sur « Commander ».',
             `Dans la page de confirmation, entrez le code (${promo.code}) puis cliquez sur « Appliquer ».`,
             'La remise s’applique immédiatement + Livraison gratuite, Cadeau offert & Garantie 1 an.',
           ]
         : [
-            'اختر منتجك المفضل من متجر Noblewatch واضغط على زر «اطلب الآن».',
+            'اختر منتجك المفضل من متجر Qevorin واضغط على زر «اطلب الآن».',
             `في صفحة تأكيد الطلب، أدخل الرمز (${promo.code}) في خانة رمز التخفيض واضغط «تطبيق».`,
             'يتم خصم القيمة فوراً من السعر الإجمالي مع توصيل مجاني، هدية مجانية وضمان لمدة سنة.',
           ];
@@ -584,7 +584,7 @@ export const PromoCodeVoucherModal: React.FC<PromoCodeVoucherModalProps> = ({
 
       const pngUrl = canvas.toDataURL('image/png', 1.0);
       const link = document.createElement('a');
-      link.download = `Noblewatch-Promo-${promo.code}.png`;
+      link.download = `Qevorin-Promo-${promo.code}.png`;
       link.href = pngUrl;
       document.body.appendChild(link);
       link.click();
@@ -677,19 +677,17 @@ export const PromoCodeVoucherModal: React.FC<PromoCodeVoucherModalProps> = ({
           >
             {/* Subtle Background Logo Watermark */}
             <div className="pointer-events-none absolute inset-0 flex items-center justify-center opacity-[0.04]">
-              <img src="/favicon.svg" alt="" className="w-72 h-72 object-contain" />
+              <img src="/assets/qevorin_icon.png" alt="" className="w-72 h-72 object-contain" />
             </div>
 
             {/* 1. Store Header (Logo + Name + VIP Badge) */}
             <div className="relative flex flex-col sm:flex-row print:flex-row items-center justify-between gap-4 border-b border-[#c5a869]/30 pb-4 print:pb-3">
               <div className="flex items-center gap-3.5" dir="ltr">
-                <div className="w-16 h-16 rounded-full p-0.5 bg-gradient-to-br from-[#f5dc93] via-[#c5a869] to-[#8a651a] shadow-lg flex-shrink-0">
-                  <img
-                    src="/favicon.svg"
-                    alt={`${storeName} Logo`}
-                    className="w-full h-full rounded-full object-contain bg-[#08090d]"
-                  />
-                </div>
+                <img
+                  src="/assets/qevorin_icon.png"
+                  alt={`${storeName} Logo`}
+                  className="w-16 h-16 rounded-2xl object-cover ring-2 ring-[#c5a869] shadow-lg flex-shrink-0"
+                />
                 <div className="text-left">
                   <div
                     className={`text-3xl font-serif font-black leading-none flex items-baseline ${
@@ -701,14 +699,14 @@ export const PromoCodeVoucherModal: React.FC<PromoCodeVoucherModalProps> = ({
                   </div>
                   <div className="flex items-center gap-1.5 mt-1.5">
                     <span className="text-[10px] tracking-widest uppercase font-mono font-bold px-2 py-0.5 rounded bg-[#c5a869]/15 border border-[#c5a869]/50 text-[#c5a869]">
-                      GENEVE • MAROC
+                      QEVORIN • MAROC
                     </span>
                     <span
                       className={`text-[10px] uppercase font-mono ${
                         isDark ? 'text-gray-400' : 'text-slate-500'
                       }`}
                     >
-                      LUXURY WATCHES
+                      AUTO • MAISON • TECH
                     </span>
                   </div>
                 </div>
@@ -839,12 +837,12 @@ export const PromoCodeVoucherModal: React.FC<PromoCodeVoucherModalProps> = ({
                 <div className="space-y-2 text-xs">
                   {(isFr
                     ? [
-                        'Choisissez votre montre ou accessoire sur la boutique et cliquez sur « Commander ».',
+                        'Choisissez votre produit (auto, maison ou électronique) sur la boutique et cliquez sur « Commander ».',
                         `Sur la page de confirmation, saisissez le code (${promo.code}) et cliquez sur « Appliquer ».`,
                         'Le montant est réduit instantanément avec livraison gratuite, cadeau offert et garantie 1 an.',
                       ]
                     : [
-                        'اختر ساعتك أو إكسسوارك المفضل من متجر Noblewatch واضغط على «اطلب الآن».',
+                        'اختر منتجك المفضل من متجر Qevorin واضغط على «اطلب الآن».',
                         `في صفحة تأكيد طلب الشراء، أدخل الرمز (${promo.code}) في خانة رمز التخفيض واضغط «تطبيق».`,
                         'يُخصم مبلغ التخفيض فوراً مع توصيل مجاني، هدية مجانية وشهادة ضمان لمدة سنة.',
                       ]

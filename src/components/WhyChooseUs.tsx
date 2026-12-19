@@ -15,11 +15,11 @@ export const WhyChooseUs: React.FC = () => {
         <h2 className="text-3xl sm:text-4xl font-black text-gray-900 tracking-tight mb-3">
           {isFr ? (
             <>
-              Pourquoi choisir <span className="gold-gradient-text font-serif italic text-4xl">Noblewatch</span> ?
+              Pourquoi choisir <span className="gold-gradient-text font-serif italic text-4xl">Qevorin</span> ?
             </>
           ) : (
             <>
-              لماذا تختار <span className="gold-gradient-text font-serif italic text-4xl">Noblewatch</span>؟
+              لماذا تختار <span className="gold-gradient-text font-serif italic text-4xl">Qevorin</span>؟
             </>
           )}
         </h2>
@@ -49,8 +49,8 @@ export const WhyChooseUs: React.FC = () => {
             </h3>
             <p className="text-[11px] sm:text-xs text-gray-600 leading-relaxed">
               {isFr
-                ? 'Inspectez votre montre et ses accessoires et vérifiez leur qualité avant de payer'
-                : 'افحص ساعتك وإكسسواراتك وتأكد من جودتها قبل الدفع'}
+                ? 'Inspectez votre produit et ses accessoires et vérifiez leur qualité avant de payer'
+                : 'افحص منتجك وإكسسواراتك وتأكد من جودتها قبل الدفع'}
             </p>
           </div>
 

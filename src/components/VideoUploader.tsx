@@ -2,14 +2,10 @@ import React, { useState, useRef } from 'react';
 import {
   Film,
   UploadCloud,
-  Play,
   Trash2,
-  Plus,
   Link as LinkIcon,
-  Check,
   Loader2,
   Clock,
-  Sparkles,
   AlertCircle,
 } from 'lucide-react';
 import { WatchVideo } from '../types';
@@ -17,6 +13,9 @@ import {
   cacheVideoFile,
   getCachedVideoBlobUrl,
   extractVideoMetadata,
+  getYouTubeEmbedUrl,
+  getYouTubeThumbnailUrl,
+  isYouTubeShortsUrl,
 } from '../utils/videoStorage';
 
 interface VideoUploaderProps {
@@ -27,11 +26,14 @@ interface VideoUploaderProps {
   onUploadingChange?: (isUploading: boolean) => void;
 }
 
-// Dedicated preview player that resolves IndexedDB blob URL if available
+// Dedicated preview player that resolves YouTube embeds or IndexedDB blob URLs
 const VideoPlayerItem: React.FC<{ vid: WatchVideo }> = ({ vid }) => {
+  const youtubeEmbed = getYouTubeEmbedUrl(vid.url);
   const [playUrl, setPlayUrl] = useState<string>(vid.url);
 
   React.useEffect(() => {
+    setPlayUrl(vid.url);
+    if (youtubeEmbed) return;
     let isMounted = true;
     getCachedVideoBlobUrl(vid.url).then((blobUrl) => {
       if (isMounted && blobUrl) {
@@ -41,19 +43,29 @@ const VideoPlayerItem: React.FC<{ vid: WatchVideo }> = ({ vid }) => {
     return () => {
       isMounted = false;
     };
-  }, [vid.url]);
+  }, [vid.url, youtubeEmbed]);
 
   return (
     <div className="relative aspect-video w-full rounded-xl overflow-hidden bg-black flex items-center justify-center border border-white/10 group">
-      <video
-        key={playUrl}
-        src={playUrl}
-        poster={vid.poster}
-        controls
-        playsInline
-        preload="metadata"
-        className="w-full h-full object-contain bg-black"
-      />
+      {youtubeEmbed ? (
+        <iframe
+          src={youtubeEmbed}
+          title={vid.title || 'فيديو توضيحي للمنتج'}
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+          allowFullScreen
+          className="w-full h-full border-0"
+        />
+      ) : (
+        <video
+          key={playUrl}
+          src={playUrl}
+          poster={vid.poster}
+          controls
+          playsInline
+          preload="metadata"
+          className="w-full h-full object-contain bg-black"
+        />
+      )}
       {vid.aspect && (
         <span className="absolute top-2 right-2 bg-black/80 backdrop-blur-md text-[#c5a869] border border-[#c5a869]/40 text-[10px] font-bold px-2 py-0.5 rounded shadow pointer-events-none">
           {vid.aspect === '9:16' ? 'فيديو طولي (9:16)' : '16:9'}
@@ -91,28 +103,6 @@ export const VideoUploader: React.FC<VideoUploaderProps> = ({
       onUploadingChange(uploading);
     }
   };
-
-  // Quick preset videos available in public/videos
-  const PRESET_VIDEOS = [
-    {
-      title: 'استعراض 360° لحركة العقارب والفخامة',
-      url: '/videos/video_prod-1.mp4',
-      duration: '0:35',
-      poster: productImages[0] || 'https://images.unsplash.com/photo-1524805444758-089113d48a6d?auto=format&fit=crop&w=800&q=80',
-    },
-    {
-      title: 'معاينة واقعية للمينا الكريستالية والمعدن',
-      url: '/videos/video_prod-2.mp4',
-      duration: '0:28',
-      poster: productImages[0] || 'https://images.unsplash.com/photo-1522335789203-aabd1fc54bc9?auto=format&fit=crop&w=800&q=80',
-    },
-    {
-      title: 'اختبار دقة التوقيت ومقاومة الماء',
-      url: '/videos/video_prod-3.mp4',
-      duration: '0:20',
-      poster: productImages[0] || 'https://images.unsplash.com/photo-1542496658-e33a6d0d50f6?auto=format&fit=crop&w=800&q=80',
-    },
-  ];
 
   // Upload video file safely via chunked upload (2.5MB chunks - bypasses all Cloud Run/proxy limits)
   const handleUploadFile = async (file: File) => {
@@ -215,7 +205,7 @@ export const VideoUploader: React.FC<VideoUploaderProps> = ({
           .trim();
 
         const newVideoItem: WatchVideo = {
-          title: cleanTitle.length > 2 ? cleanTitle : 'فيديو توضيحي للساعة',
+          title: cleanTitle.length > 2 ? cleanTitle : 'فيديو توضيحي للمنتج',
           url: finalVideoUrl,
           poster: metadata.poster || productImages[0] || '',
           duration: metadata.duration || '0:30',
@@ -262,7 +252,7 @@ export const VideoUploader: React.FC<VideoUploaderProps> = ({
           .trim();
 
         const newVideoItem: WatchVideo = {
-          title: cleanTitle.length > 2 ? cleanTitle : 'فيديو توضيحي للساعة',
+          title: cleanTitle.length > 2 ? cleanTitle : 'فيديو توضيحي للمنتج',
           url: fallbackUrl,
           poster: metadata.poster || productImages[0] || '',
           duration: metadata.duration || '0:30',
@@ -288,36 +278,30 @@ export const VideoUploader: React.FC<VideoUploaderProps> = ({
 
   const handleAddManualVideo = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newUrl.trim()) return;
+    const cleanedUrl = newUrl.trim();
+    if (!cleanedUrl) return;
+
+    if (videos.length >= maxVideos) {
+      setError(`وصلت للحد الأقصى المسموح به (${maxVideos} فيديوهات)`);
+      return;
+    }
+
+    const ytThumb = getYouTubeThumbnailUrl(cleanedUrl);
+    const isShort = isYouTubeShortsUrl(cleanedUrl);
 
     const newVideoItem: WatchVideo = {
-      title: newTitle.trim() || 'معاينة حية ومباشرة للساعة',
-      url: newUrl.trim(),
-      duration: newDuration.trim() || '0:30',
-      poster: newPoster || productImages[0] || '',
-      aspect: '16:9',
+      title: newTitle.trim() || 'معاينة حية ومباشرة للمنتج',
+      url: cleanedUrl,
+      duration: newDuration.trim() || '',
+      poster: newPoster || ytThumb || productImages[0] || '',
+      aspect: isShort ? '9:16' : '16:9',
     };
 
     onChange([...videos, newVideoItem]);
     setNewUrl('');
     setNewTitle('');
+    setError(null);
     setShowUrlForm(false);
-  };
-
-  const handleAddPreset = (preset: typeof PRESET_VIDEOS[0]) => {
-    const exists = videos.some((v) => v.url === preset.url);
-    if (!exists) {
-      onChange([
-        ...videos,
-        {
-          title: preset.title,
-          url: preset.url,
-          duration: preset.duration,
-          poster: productImages[0] || preset.poster,
-          aspect: '16:9',
-        },
-      ]);
-    }
   };
 
   const handleRemoveVideo = (index: number) => {
@@ -337,31 +321,14 @@ export const VideoUploader: React.FC<VideoUploaderProps> = ({
         <div>
           <div className="flex items-center gap-2 text-white font-bold text-sm">
             <Film className="w-4 h-4 text-[#c5a869]" />
-            <span>فيديوهات الساعة والمعاينة الحية</span>
+            <span>فيديوهات المنتج والمعاينة الحية</span>
             <span className="text-xs font-normal text-[#c5a869] bg-[#c5a869]/15 border border-[#c5a869]/30 px-2 py-0.5 rounded-full">
               {videos.length} / {maxVideos} فيديو
             </span>
           </div>
           <p className="text-xs text-gray-400 mt-1">
-            ارفع فيديوهات واقعية توضح حركة العقارب ولمعان الفولاذ، أو أدخل رابط الفيديو من يوتيوب أو التخزين.
+            ارفع فيديوهات واقعية توضح جودة التصنيع والتفاصيل العملية، أو أضف رابط فيديو مباشر أو رابط يوتيوب (بما في ذلك Shorts).
           </p>
-        </div>
-
-        {/* Quick presets buttons */}
-        <div className="flex flex-wrap items-center gap-1.5 pt-1 sm:pt-0">
-          <span className="text-[11px] text-gray-400">إضافة فيديو نموذجي:</span>
-          {PRESET_VIDEOS.map((preset, idx) => (
-            <button
-              key={idx}
-              type="button"
-              onClick={() => handleAddPreset(preset)}
-              disabled={videos.length >= maxVideos}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-[11px] text-gray-300 hover:text-white transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-            >
-              <Play className="w-2.5 h-2.5 text-[#c5a869] fill-[#c5a869]" />
-              <span>{preset.title.slice(0, 18)}...</span>
-            </button>
-          ))}
         </div>
       </div>
 
@@ -445,10 +412,10 @@ export const VideoUploader: React.FC<VideoUploaderProps> = ({
                   <LinkIcon className="w-5 h-5" />
                 </div>
                 <span className="text-xs font-bold text-white mb-1">
-                  إضافة فيديو عبر الرابط المباشر
+                  إضافة فيديو عبر الرابط أو يوتيوب
                 </span>
                 <p className="text-[11px] text-gray-400 mb-3">
-                  إذا كان الفيديو مستضافاً في رابط خارجي أو في مجلد /videos
+                  يدعم روابط YouTube و YouTube Shorts والروابط المباشرة MP4/WebM
                 </p>
                 <button
                   type="button"
@@ -463,7 +430,7 @@ export const VideoUploader: React.FC<VideoUploaderProps> = ({
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-white flex items-center gap-1.5">
                     <LinkIcon className="w-3.5 h-3.5 text-[#c5a869]" />
-                    <span>إدخال رابط الفيديو</span>
+                    <span>إدخال رابط الفيديو أو يوتيوب</span>
                   </span>
                   <button
                     type="button"
@@ -477,7 +444,7 @@ export const VideoUploader: React.FC<VideoUploaderProps> = ({
                 <input
                   type="text"
                   required
-                  placeholder="رابط الفيديو (مثال: /videos/video_prod-1.mp4 أو https://...)"
+                  placeholder="https://youtube.com/watch?v=... أو رابط MP4 مباشر"
                   value={newUrl}
                   onChange={(e) => setNewUrl(e.target.value)}
                   className="w-full bg-[#1b1f2b] border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#c5a869] text-left"
@@ -487,7 +454,7 @@ export const VideoUploader: React.FC<VideoUploaderProps> = ({
                 <div className="grid grid-cols-2 gap-2">
                   <input
                     type="text"
-                    placeholder="عنوان الفيديو (مثال: معاينة 360°)"
+                    placeholder="عنوان الفيديو (مثال: شرح الاستخدام)"
                     value={newTitle}
                     onChange={(e) => setNewTitle(e.target.value)}
                     className="w-full bg-[#1b1f2b] border border-white/10 rounded-xl px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-[#c5a869]"
@@ -517,7 +484,7 @@ export const VideoUploader: React.FC<VideoUploaderProps> = ({
       {/* List of currently attached videos */}
       {videos.length === 0 ? (
         <div className="text-center py-5 rounded-2xl border border-dashed border-white/10 text-gray-500 text-xs">
-          لم يتم إرفاق أي فيديو لهذه الساعة بعد. اختر ملفاً من جهازك أو اختر أحد الفيديوهات النموذجية أعلاه.
+          لم يتم إرفاق أي فيديو لهذا المنتج بعد. ارفع ملفاً من جهازك أو أضف رابط فيديو أو يوتيوب أعلاه.
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
@@ -538,7 +505,7 @@ export const VideoUploader: React.FC<VideoUploaderProps> = ({
                     value={vid.title}
                     onChange={(e) => handleUpdateVideo(idx, { title: e.target.value })}
                     className="w-full bg-[#1b1f2b] border border-white/10 rounded-xl px-3 py-1.5 text-xs text-white font-bold focus:outline-none focus:border-[#c5a869]"
-                    placeholder="مثال: فخامة حركة العقارب والمينا"
+                    placeholder="مثال: شرح طريقة الاستعمال وجودة الخامات"
                   />
                 </div>
 

@@ -12,6 +12,7 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import { Product } from '../types';
+import { useStore } from '../context/StoreContext';
 import { calculateTierOffers, formatPrice } from '../utils/constants';
 import { ImageUploader } from './ImageUploader';
 import { VideoUploader } from './VideoUploader';
@@ -22,16 +23,19 @@ interface AdminProductModalProps {
   onSave: (payload: Partial<Product>, existingId?: string) => Promise<{ ok: boolean; message?: string }>;
 }
 
-const CATEGORY_OPTIONS = [
-  { value: 'men', label: 'ساعات رجالية' },
-  { value: 'women', label: 'ساعات نسائية' },
-  { value: 'men-accessories', label: 'إكسسوارات رجالية' },
-  { value: 'women-accessories', label: 'إكسسوارات نسائية' },
-  { value: 'luxury', label: 'تشكيلة فاخرة (Luxury)' },
+const DEFAULT_CATEGORY_OPTIONS = [
+  { value: 'electronics', label: 'إلكترونيات' },
+  { value: 'home-kitchen', label: 'المنزل والمطبخ' },
+  { value: 'automotive', label: 'مستلزمات السيارات' },
+  { value: 'accessories', label: 'إكسسوارات' },
+  { value: 'beauty', label: 'العناية والتجميل' },
+  { value: 'fashion', label: 'الأزياء والموضة' },
+  { value: 'sports', label: 'الرياضة واللياقة' },
+  { value: 'pets', label: 'مستلزمات الحيوانات الأليفة' },
 ];
 
 function buildInitialForm(p: Partial<Product>): Partial<Product> {
-  const baseCategory = String(p.category || 'men').trim() || 'men';
+  const baseCategory = String(p.category || 'electronics').trim() || 'electronics';
   return {
     ...p,
     category: baseCategory,
@@ -41,7 +45,7 @@ function buildInitialForm(p: Partial<Product>): Partial<Product> {
     videos: Array.isArray(p.videos) ? p.videos.map((v) => ({ ...v })) : [],
     features: Array.isArray(p.features) ? [...p.features] : [],
     specs: {
-      brand: 'Noblewatch',
+      brand: 'Qevorin',
       model: '',
       movement: '',
       caseMaterial: '',
@@ -59,17 +63,21 @@ function buildInitialForm(p: Partial<Product>): Partial<Product> {
       enabled: p.tieredPricing?.enabled !== false,
       mode: p.tieredPricing?.mode || 'auto',
       twoPiecesDiscountPercent: p.tieredPricing?.twoPiecesDiscountPercent ?? 16,
-      threePiecesDiscountPercent: p.tieredPricing?.threePiecesDiscountPercent ?? 24,
       twoPiecesPrice: p.tieredPricing?.twoPiecesPrice,
-      threePiecesPrice: p.tieredPricing?.threePiecesPrice,
       twoPiecesBadge: p.tieredPricing?.twoPiecesBadge || 'الأكثر طلباً ⭐',
-      threePiecesBadge: p.tieredPricing?.threePiecesBadge || 'أفضل توفير 🔥',
     },
   };
 }
 
 export const AdminProductModal: React.FC<AdminProductModalProps> = React.memo(
   ({ product, onClose, onSave }) => {
+    const { categories } = useStore();
+    const CATEGORY_OPTIONS =
+      categories && categories.filter((c) => c.id !== 'all').length > 0
+        ? categories
+            .filter((c) => c.id !== 'all')
+            .map((c) => ({ value: c.id, label: c.name }))
+        : DEFAULT_CATEGORY_OPTIONS;
     const [form, setForm] = useState<Partial<Product>>(() => buildInitialForm(product));
     const [newColorName, setNewColorName] = useState('');
     const [newColorCode, setNewColorCode] = useState('#111111');
@@ -170,23 +178,12 @@ export const AdminProductModal: React.FC<AdminProductModalProps> = React.memo(
               form.tieredPricing?.twoPiecesDiscountPercent !== ('' as any)
                 ? Number(form.tieredPricing.twoPiecesDiscountPercent)
                 : 16,
-            threePiecesDiscountPercent:
-              form.tieredPricing?.threePiecesDiscountPercent !== undefined &&
-              form.tieredPricing?.threePiecesDiscountPercent !== ('' as any)
-                ? Number(form.tieredPricing.threePiecesDiscountPercent)
-                : 24,
             twoPiecesPrice:
               form.tieredPricing?.twoPiecesPrice !== undefined &&
               form.tieredPricing?.twoPiecesPrice !== ('' as any)
                 ? Number(form.tieredPricing.twoPiecesPrice)
                 : undefined,
-            threePiecesPrice:
-              form.tieredPricing?.threePiecesPrice !== undefined &&
-              form.tieredPricing?.threePiecesPrice !== ('' as any)
-                ? Number(form.tieredPricing.threePiecesPrice)
-                : undefined,
             twoPiecesBadge: form.tieredPricing?.twoPiecesBadge?.trim() || 'الأكثر طلباً ⭐',
-            threePiecesBadge: form.tieredPricing?.threePiecesBadge?.trim() || 'أفضل توفير 🔥',
           },
         };
 
@@ -422,10 +419,10 @@ export const AdminProductModal: React.FC<AdminProductModalProps> = React.memo(
                     </div>
                     <div>
                       <h4 className="text-sm font-bold text-white flex items-center gap-2">
-                        <span>عروض باقات التوفير (اشتري 1، 2، 3 بتمن لزيادة المبيعات)</span>
+                        <span>عروض باقات التوفير (اشتري 1 أو 2 لزيادة المبيعات)</span>
                       </h4>
                       <p className="text-[11px] text-gray-400">
-                        ميزة مضاعفة المبيعات: تتيح للزبون شراء قطعتين أو 3 قطع بأسعار تشجيعية وتوفير فوري
+                        ميزة مضاعفة المبيعات: تتيح للزبون شراء قطعتين بسعر تشجيعي وتوفير فوري
                       </p>
                     </div>
                   </div>
@@ -504,7 +501,7 @@ export const AdminProductModal: React.FC<AdminProductModalProps> = React.memo(
                     </div>
 
                     {(form.tieredPricing?.mode || 'auto') === 'auto' && (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-xl bg-[#141720] border border-white/5">
+                      <div className="p-3 rounded-xl bg-[#141720] border border-white/5">
                         <div>
                           <label className="block text-gray-300 text-xs font-semibold mb-1">
                             نسبة تخفيض باقة قطعتين (%)
@@ -531,38 +528,11 @@ export const AdminProductModal: React.FC<AdminProductModalProps> = React.memo(
                             <span className="absolute left-3 top-2.5 text-xs text-gray-400 font-bold">%</span>
                           </div>
                         </div>
-
-                        <div>
-                          <label className="block text-gray-300 text-xs font-semibold mb-1">
-                            نسبة تخفيض باقة 3 قطع (%)
-                          </label>
-                          <div className="relative">
-                            <input
-                              type="number"
-                              min="1"
-                              max="80"
-                              placeholder="24"
-                              value={form.tieredPricing?.threePiecesDiscountPercent ?? 24}
-                              onChange={(e) =>
-                                setForm({
-                                  ...form,
-                                  tieredPricing: {
-                                    ...form.tieredPricing,
-                                    threePiecesDiscountPercent:
-                                      e.target.value === '' ? ('' as any) : Number(e.target.value),
-                                  },
-                                })
-                              }
-                              className="w-full bg-[#1b1f2b] border border-white/10 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-[#c5a869] pl-8"
-                            />
-                            <span className="absolute left-3 top-2.5 text-xs text-gray-400 font-bold">%</span>
-                          </div>
-                        </div>
                       </div>
                     )}
 
                     {form.tieredPricing?.mode === 'custom' && (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-xl bg-[#141720] border border-white/5">
+                      <div className="p-3 rounded-xl bg-[#141720] border border-white/5">
                         <div>
                           <label className="block text-gray-300 text-xs font-semibold mb-1">
                             سعر باقة قطعتين الإجمالي (MAD) *
@@ -583,68 +553,26 @@ export const AdminProductModal: React.FC<AdminProductModalProps> = React.memo(
                             className="w-full bg-[#1b1f2b] border border-white/10 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-[#c5a869]"
                           />
                         </div>
-
-                        <div>
-                          <label className="block text-gray-300 text-xs font-semibold mb-1">
-                            سعر باقة 3 قطع الإجمالي (MAD) *
-                          </label>
-                          <input
-                            type="number"
-                            placeholder="مثال: 689"
-                            value={form.tieredPricing?.threePiecesPrice ?? ''}
-                            onChange={(e) =>
-                              setForm({
-                                ...form,
-                                tieredPricing: {
-                                  ...form.tieredPricing,
-                                  threePiecesPrice: e.target.value === '' ? undefined : Number(e.target.value),
-                                },
-                              })
-                            }
-                            className="w-full bg-[#1b1f2b] border border-white/10 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-[#c5a869]"
-                          />
-                        </div>
                       </div>
                     )}
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div>
-                        <label className="block text-gray-400 text-[11px] mb-1">نص شارة باقة قطعتين</label>
-                        <input
-                          type="text"
-                          placeholder="الأكثر طلباً ⭐"
-                          value={form.tieredPricing?.twoPiecesBadge || 'الأكثر طلباً ⭐'}
-                          onChange={(e) =>
-                            setForm({
-                              ...form,
-                              tieredPricing: {
-                                ...form.tieredPricing,
-                                twoPiecesBadge: e.target.value,
-                              },
-                            })
-                          }
-                          className="w-full bg-[#141720] border border-white/10 rounded-xl px-3 py-2 text-white text-xs focus:outline-none focus:border-[#c5a869]"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block text-gray-400 text-[11px] mb-1">نص شارة باقة 3 قطع</label>
-                        <input
-                          type="text"
-                          placeholder="أفضل توفير 🔥"
-                          value={form.tieredPricing?.threePiecesBadge || 'أفضل توفير 🔥'}
-                          onChange={(e) =>
-                            setForm({
-                              ...form,
-                              tieredPricing: {
-                                ...form.tieredPricing,
-                                threePiecesBadge: e.target.value,
-                              },
-                            })
-                          }
-                          className="w-full bg-[#141720] border border-white/10 rounded-xl px-3 py-2 text-white text-xs focus:outline-none focus:border-[#c5a869]"
-                        />
-                      </div>
+                    <div>
+                      <label className="block text-gray-400 text-[11px] mb-1">نص شارة باقة قطعتين</label>
+                      <input
+                        type="text"
+                        placeholder="الأكثر طلباً ⭐"
+                        value={form.tieredPricing?.twoPiecesBadge || 'الأكثر طلباً ⭐'}
+                        onChange={(e) =>
+                          setForm({
+                            ...form,
+                            tieredPricing: {
+                              ...form.tieredPricing,
+                              twoPiecesBadge: e.target.value,
+                            },
+                          })
+                        }
+                        className="w-full bg-[#141720] border border-white/10 rounded-xl px-3 py-2 text-white text-xs focus:outline-none focus:border-[#c5a869]"
+                      />
                     </div>
 
                     {(() => {
@@ -661,7 +589,7 @@ export const AdminProductModal: React.FC<AdminProductModalProps> = React.memo(
                             </span>
                           </div>
 
-                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                             {previewOffers.map((t) => (
                               <div
                                 key={t.quantity}
@@ -678,7 +606,7 @@ export const AdminProductModal: React.FC<AdminProductModalProps> = React.memo(
                                 <div className="text-sm font-black text-amber-400">{formatPrice(t.totalPrice)}</div>
                                 <div className="text-[10px] text-gray-400 flex items-center justify-between">
                                   <span>({formatPrice(t.unitPrice)}/قطعة)</span>
-                                  {t.savingsMAD > 0 && (
+                                  {t.quantity > 1 && t.savingsMAD > 0 && (
                                     <span className="text-emerald-400 font-bold">وفر {formatPrice(t.savingsMAD)}</span>
                                   )}
                                 </div>

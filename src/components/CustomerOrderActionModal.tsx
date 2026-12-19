@@ -174,8 +174,8 @@ export const CustomerOrderActionModal: React.FC = () => {
               </h3>
               <p className="text-[11px] text-[#996515] font-semibold">
                 {isFr
-                  ? `Boutique ${settings?.storeName || 'Noblewatch'} — Montres & Accessoires de luxe 🇲🇦`
-                  : `متجر ${settings?.storeName || 'Noblewatch'} للساعات والإكسسوارات الفاخرة 🇲🇦`}
+                  ? `Boutique ${settings?.storeName || 'Qevorin'} — Accessoires Auto, Maison & Électronique 🇲🇦`
+                  : `متجر ${settings?.storeName || 'Qevorin'} لإكسسوارات السيارات والمنزل والإلكترونيات 🇲🇦`}
               </p>
             </div>
           </div>
@@ -386,11 +386,11 @@ export const CustomerOrderActionModal: React.FC = () => {
                     >
                       <div className="flex items-center gap-2.5">
                         <img
-                          src={it.image || '/assets/watches_and_accessories_hero.jpg'}
+                          src={it.image || '/assets/qevorin_hero.jpg'}
                           alt={it.name}
                           onError={(e) => {
                             (e.currentTarget as HTMLImageElement).src =
-                              '/assets/watches_and_accessories_hero.jpg';
+                              '/assets/qevorin_hero.jpg';
                           }}
                           className="w-12 h-12 rounded-lg object-cover bg-gray-100 border border-gray-200 flex-shrink-0"
                         />
@@ -460,11 +460,11 @@ export const CustomerOrderActionModal: React.FC = () => {
                   {isFr ? (
                     <>
                       <strong>Vérification avant paiement :</strong> ouvrez le colis et vérifiez votre
-                      montre avant de payer.
+                      produit avant de payer.
                     </>
                   ) : (
                     <>
-                      <strong>معاينة وفحص قبل الدفع:</strong> تفتح الطرد وتتفقد ساعتك بيدك قبل تسليم
+                      <strong>معاينة وفحص قبل الدفع:</strong> تفتح الطرد وتتفقد منتجك بيدك قبل تسليم
                       أي مبلغ للموزع.
                     </>
                   )}

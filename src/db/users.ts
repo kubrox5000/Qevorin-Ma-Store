@@ -1,7 +1,41 @@
-import { db } from './index.ts';
+import { db, isDatabaseAvailable, markDatabaseUnavailable } from './index.ts';
 import { users } from './schema.ts';
 
+interface InMemoryUser {
+  id: number;
+  uid: string;
+  email: string;
+  displayName: string | null;
+  role: string;
+  createdAt: Date;
+}
+
+const memoryUsers = new Map<string, InMemoryUser>();
+let memoryUserSeq = 1;
+
+function upsertMemoryUser(uid: string, email: string, displayName?: string): InMemoryUser {
+  const existing = memoryUsers.get(uid);
+  if (existing) {
+    existing.email = email;
+    if (displayName) existing.displayName = displayName;
+    return existing;
+  }
+  const created: InMemoryUser = {
+    id: memoryUserSeq++,
+    uid,
+    email,
+    displayName: displayName || null,
+    role: 'customer',
+    createdAt: new Date(),
+  };
+  memoryUsers.set(uid, created);
+  return created;
+}
+
 export async function getOrCreateUser(uid: string, email: string, displayName?: string) {
+  if (!isDatabaseAvailable()) {
+    return upsertMemoryUser(uid, email, displayName);
+  }
   try {
     const result = await db
       .insert(users)
@@ -21,16 +55,19 @@ export async function getOrCreateUser(uid: string, email: string, displayName?: 
 
     return result[0];
   } catch (error) {
-    console.error('Database query failed in getOrCreateUser:', error);
-    throw new Error('Failed to synchronize user account.', { cause: error });
+    markDatabaseUnavailable(error);
+    return upsertMemoryUser(uid, email, displayName);
   }
 }
 
 export async function getUsers() {
+  if (!isDatabaseAvailable()) {
+    return Array.from(memoryUsers.values());
+  }
   try {
     return await db.select().from(users);
   } catch (error) {
-    console.error('Database query failed in getUsers:', error);
-    throw new Error('Database query failed. Please try again later.', { cause: error });
+    markDatabaseUnavailable(error);
+    return Array.from(memoryUsers.values());
   }
 }

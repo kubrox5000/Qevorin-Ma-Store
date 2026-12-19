@@ -67,10 +67,10 @@ interface CategoryFilterDef {
 
 const CATEGORY_FILTERS: CategoryFilterDef[] = [
   { id: 'all', label: 'جميع الفيديوهات', labelFr: 'Toutes les vidéos', icon: Film, group: 'all' },
-  { id: 'men-watches', label: 'ساعات رجالية', labelFr: 'Montres Homme', icon: Watch, group: 'watches' },
-  { id: 'women-watches', label: 'ساعات نسائية', labelFr: 'Montres Femme', icon: Sparkles, group: 'watches' },
-  { id: 'men-accessories', label: 'إكسسوارات رجال', labelFr: 'Accessoires Homme', icon: Layers, group: 'accessories' },
-  { id: 'women-accessories', label: 'إكسسوارات نساء', labelFr: 'Accessoires Femme', icon: Sparkle, group: 'accessories' },
+  { id: 'men-watches', label: 'إكسسوارات السيارات', labelFr: 'Accessoires Auto', icon: Watch, group: 'watches' },
+  { id: 'women-watches', label: 'مستلزمات المنزل', labelFr: 'Accessoires Maison', icon: Sparkles, group: 'watches' },
+  { id: 'men-accessories', label: 'الإلكترونيات والأجهزة', labelFr: 'Électronique & Tech', icon: Layers, group: 'accessories' },
+  { id: 'women-accessories', label: 'إكسسوارات ذكية ومنظمات', labelFr: 'Gadgets & Organisation', icon: Sparkle, group: 'accessories' },
 ];
 
 const INITIAL_VIDEO_LIMIT = 6;
@@ -156,7 +156,7 @@ export const ProductVideoSection: React.FC = () => {
             poster:
               (typeof vid.poster === 'string' && vid.poster.trim()) ||
               prod.images?.[0] ||
-              '/assets/watches_and_accessories_hero.jpg',
+              '/assets/qevorin_hero.jpg',
             aspect: vid.aspect || '16:9',
             duration: (typeof vid.duration === 'string' && vid.duration.trim()) || '0:45',
           },
@@ -201,25 +201,35 @@ export const ProductVideoSection: React.FC = () => {
     setVideoError(false);
     setIsPlaying(true);
     const colors = getProductColors(item.product);
-    const firstCol = colors[0]?.name || 'أسود ملكي';
+    const firstCol = colors[0]?.name || 'افتراضي';
     setSelectedColor(firstCol);
     setSelectedQuantity(1);
-    setVideoMultiColors([
-      firstCol,
-      colors[1]?.name || firstCol,
-      colors[2]?.name || firstCol,
-    ]);
+    setVideoMultiColors(
+      colors.length > 0
+        ? [firstCol, colors[1]?.name || firstCol, colors[2]?.name || firstCol]
+        : []
+    );
   };
 
   const handleQuickOrder = (product: Product, preferredColor?: string) => {
     const colors = getProductColors(product);
-    const chosenColor = preferredColor || selectedColor || colors[0]?.name || 'أسود ملكي';
+    if (colors.length === 0) {
+      setActivePlayingVideo(null);
+      setCheckoutProduct({
+        product,
+        color: 'افتراضي',
+        quantity: selectedQuantity || 1,
+        selectedColors: [],
+      });
+      return;
+    }
+    const chosenColor = preferredColor || selectedColor || colors[0]?.name || 'افتراضي';
     const finalColors = selectedQuantity > 1
       ? Array.from({ length: selectedQuantity }, (_, i) => videoMultiColors[i] || colors[i % colors.length]?.name || chosenColor)
       : [chosenColor];
     const allSame = finalColors.length > 1 && finalColors.every((c) => c === finalColors[0]);
     const formattedColor = selectedQuantity > 1
-      ? (allSame ? `${finalColors[0]} (${selectedQuantity} قطع)` : finalColors.map((c, i) => `ساعة ${i + 1}: ${c}`).join(' + '))
+      ? (allSame ? `${finalColors[0]} (${selectedQuantity} قطع)` : finalColors.map((c, i) => `قطعة ${i + 1}: ${c}`).join(' + '))
       : chosenColor;
 
     setActivePlayingVideo(null);
@@ -277,7 +287,7 @@ export const ProductVideoSection: React.FC = () => {
             <div>
               <h2 className="text-3xl sm:text-4xl font-black text-gray-900 tracking-tight flex flex-wrap items-center gap-2.5">
                 <span>
-                  {isFr ? 'Découvrez nos montres et accessoires de près' : 'شاهد الساعات والإكسسوارات عن قرب'}
+                  {isFr ? 'Découvrez nos produits en vidéo' : 'شاهد المنتجات والإكسسوارات عن قرب'}
                 </span>
                 <span className="text-xs font-black text-[#996515] px-3 py-1 rounded-full bg-amber-50 border border-amber-200 shadow-xs">
                   {isFr ? 'Vidéos Haute Définition HD' : 'فيديوهات عالية الدقة HD'}
@@ -285,8 +295,8 @@ export const ProductVideoSection: React.FC = () => {
               </h2>
               <p className="text-sm text-gray-600 mt-2 max-w-3xl leading-relaxed">
                 {isFr
-                  ? 'Des vidéos réalistes sous plusieurs angles mettant en valeur le cadran, l’éclat de l’acier, le cuir premium et les finitions avant votre achat.'
-                  : 'فيديوهات واقعية من زوايا متعددة تبرز تفاصيل المينا، لمعان الفولاذ، فخامة الجلد، وبريق الأحجار قبل اتخاذ قرار الشراء'}
+                  ? 'Des vidéos réalistes montrant nos accessoires auto, articles maison et produits électroniques sous plusieurs angles avant votre achat.'
+                  : 'فيديوهات واقعية من زوايا متعددة تبرز جودة وتفاصيل إكسسوارات السيارات، مستلزمات المنزل والإلكترونيات قبل اتخاذ قرار الشراء'}
               </p>
             </div>
           </div>
@@ -343,13 +353,15 @@ export const ProductVideoSection: React.FC = () => {
           {visibleVideos.map((item, idx) => {
             const isAcc = isAccessory(item.product);
 
-            let badgeText = isFr ? 'Montre de luxe' : 'ساعة يد فاخرة';
-            if (item.product.category === 'men-accessories') badgeText = isFr ? 'Accessoire Homme' : 'إكسسوار رجالي';
-            else if (item.product.category === 'women-accessories') badgeText = isFr ? 'Accessoire Femme' : 'إكسسوار نسائي';
-            else if (isAcc) badgeText = isFr ? 'Accessoire de luxe' : 'إكسسوار فاخر';
-            else if (item.product.category === 'smart') badgeText = isFr ? 'Montre connectée' : 'ساعة ذكية';
-            else if (item.product.category === 'sports') badgeText = isFr ? 'Montre sport' : 'ساعة رياضية';
-            else if (item.product.category === 'classic') badgeText = isFr ? 'Montre classique' : 'ساعة كلاسيكية';
+            let badgeText = isFr ? 'Produit Qevorin' : 'منتج Qevorin';
+            if (item.product.category === 'men-accessories') badgeText = isFr ? 'Électronique & Tech' : 'إلكترونيات وأجهزة';
+            else if (item.product.category === 'women-accessories') badgeText = isFr ? 'Gadgets & Organisation' : 'منظمات ذكية';
+            else if (item.product.category === 'men') badgeText = isFr ? 'Accessoires Auto' : 'إكسسوارات السيارات';
+            else if (item.product.category === 'women') badgeText = isFr ? 'Accessoires Maison' : 'مستلزمات المنزل';
+            else if (isAcc) badgeText = isFr ? 'Accessoire pratique' : 'إكسسوار عملي';
+            else if (item.product.category === 'smart') badgeText = isFr ? 'Appareil intelligent' : 'جهاز ذكي';
+            else if (item.product.category === 'sports') badgeText = isFr ? 'Équipement Auto' : 'تجهيزات السيارة';
+            else if (item.product.category === 'classic') badgeText = isFr ? 'Essentiel Maison' : 'مستلزم منزلي';
 
             return (
               <div
@@ -362,12 +374,12 @@ export const ProductVideoSection: React.FC = () => {
                   className="relative aspect-video bg-black cursor-pointer overflow-hidden group/thumb"
                 >
                   <img
-                    src={item.video.poster || item.product.images[0] || '/assets/luxury_watch_hero.jpg'}
+                    src={item.video.poster || item.product.images[0] || '/assets/qevorin_hero.jpg'}
                     alt={item.video.title}
                     loading="lazy"
                     decoding="async"
                     onError={(e) => {
-                      (e.currentTarget as HTMLImageElement).src = '/assets/luxury_watch_hero.jpg';
+                      (e.currentTarget as HTMLImageElement).src = '/assets/qevorin_hero.jpg';
                     }}
                     className="w-full h-full object-cover group-hover/thumb:scale-108 transition-transform duration-700 opacity-90 group-hover/thumb:opacity-100"
                   />
@@ -419,34 +431,36 @@ export const ProductVideoSection: React.FC = () => {
                   </div>
 
                   {/* Available Colors Preview */}
-                  <div className="flex items-center justify-between text-xs pt-1 border-t border-gray-100">
-                    <span className="text-[11px] font-bold text-gray-500">
-                      {isFr ? 'Couleurs disponibles :' : 'الألوان المتوفرة:'}
-                    </span>
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      {getProductColors(item.product).map((col, cIdx) => {
-                        const colDisplay = translateColorName(col.name, lang);
-                        return (
-                          <button
-                            key={cIdx}
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleQuickOrder(item.product, col.name);
-                            }}
-                            className="flex items-center gap-1 px-2 py-0.5 rounded-lg bg-gray-50 hover:bg-[#c5a869]/20 border border-gray-200 hover:border-[#c5a869] text-[10px] text-gray-700 font-bold transition cursor-pointer"
-                            title={isFr ? `Commander directement en ${colDisplay}` : `اطلب مباشرة بلون: ${col.name}`}
-                          >
-                            <span
-                              className="w-2.5 h-2.5 rounded-full border border-black/20 flex-shrink-0"
-                              style={{ backgroundColor: col.code }}
-                            />
-                            <span>{colDisplay}</span>
-                          </button>
-                        );
-                      })}
+                  {getProductColors(item.product).length > 0 && (
+                    <div className="flex items-center justify-between text-xs pt-1 border-t border-gray-100">
+                      <span className="text-[11px] font-bold text-gray-500">
+                        {isFr ? 'Couleurs disponibles :' : 'الألوان المتوفرة:'}
+                      </span>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        {getProductColors(item.product).map((col, cIdx) => {
+                          const colDisplay = translateColorName(col.name, lang);
+                          return (
+                            <button
+                              key={cIdx}
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleQuickOrder(item.product, col.name);
+                              }}
+                              className="flex items-center gap-1 px-2 py-0.5 rounded-lg bg-gray-50 hover:bg-[#c5a869]/20 border border-gray-200 hover:border-[#c5a869] text-[10px] text-gray-700 font-bold transition cursor-pointer"
+                              title={isFr ? `Commander directement en ${colDisplay}` : `اطلب مباشرة بلون: ${col.name}`}
+                            >
+                              <span
+                                className="w-2.5 h-2.5 rounded-full border border-black/20 flex-shrink-0"
+                                style={{ backgroundColor: col.code }}
+                              />
+                              <span>{colDisplay}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
-                  </div>
+                  )}
 
                   {/* Product Price & Actions Bar */}
                   <div className="p-3 rounded-2xl bg-gray-50 border border-gray-200/80 space-y-2.5">
@@ -604,7 +618,7 @@ export const ProductVideoSection: React.FC = () => {
                   />
                   <div className="absolute inset-0 bg-radial from-transparent via-black/20 to-black/80 pointer-events-none" />
                   <div className="absolute top-4 left-4 flex items-center gap-2 bg-black/60 backdrop-blur-md px-3 py-1.5 rounded-full border border-white/10 pointer-events-none">
-                    <span className="gold-gradient-text font-serif italic text-sm font-bold">Noblewatch</span>
+                    <span className="gold-gradient-text font-serif italic text-sm font-bold">Qevorin</span>
                     <span className="text-[10px] text-gray-300">
                       {isFr ? 'Aperçu 360°' : 'معاينة استعراضية 360°'}
                     </span>
@@ -613,8 +627,8 @@ export const ProductVideoSection: React.FC = () => {
               )}
 
               <div className="absolute top-4 left-4 hidden sm:flex items-center gap-2 bg-black/60 backdrop-blur-md px-3 py-1.5 rounded-full border border-white/10 pointer-events-none z-10">
-                <span className="gold-gradient-text font-serif italic text-sm font-bold">N</span>
-                <span className="text-[10px] text-gray-300 tracking-wide font-sans">Noblewatch Studios</span>
+                <span className="gold-gradient-text font-serif italic text-sm font-bold">Q</span>
+                <span className="text-[10px] text-gray-300 tracking-wide font-sans">Qevorin Studios</span>
               </div>
 
               <div className="absolute bottom-4 inset-x-4 flex items-center justify-between gap-3 bg-black/75 backdrop-blur-md p-2.5 rounded-2xl border border-white/15 z-20">
@@ -686,7 +700,7 @@ export const ProductVideoSection: React.FC = () => {
                 <span className="text-gray-400">
                   {isFr
                     ? 'Vérifiez le produit entre vos mains avant de payer le livreur'
-                    : 'افحص الساعة أو الإكسسوار بيدك قبل دفع أي درهم للموزع'}
+                    : 'افحص المنتج وتأكد من جودته قبل دفع أي درهم للموزع'}
                 </span>
               </div>
               <div className="flex items-center gap-3 text-[11px] text-emerald-400 font-bold">
@@ -706,7 +720,7 @@ export const ProductVideoSection: React.FC = () => {
               const currentModalPreviewImage =
                 (activeColorObj && activeColorObj.imageIndex !== undefined && activePlayingVideo.product.images[activeColorObj.imageIndex]) ||
                 activePlayingVideo.product.images[0] ||
-                '/assets/luxury_watch_hero.jpg';
+                '/assets/qevorin_hero.jpg';
 
               const tierOffers = calculateTierOffers(activePlayingVideo.product, lang);
               const currentBundle = getBundlePriceForQuantity(activePlayingVideo.product, selectedQuantity, lang);
@@ -750,13 +764,14 @@ export const ProductVideoSection: React.FC = () => {
                   </div>
 
                   {/* Modal Color Selection Bar */}
+                  {modalColors.length > 0 && (
                   <div className="bg-[#181c28] border-b border-white/10 px-4 sm:px-6 py-3 space-y-2.5">
                     {selectedQuantity === 1 ? (
                       <div className="flex flex-wrap items-center justify-between gap-3">
                         <div className="flex items-center gap-2">
                           <span className="text-xs font-black text-amber-400 flex items-center gap-1.5">
                             <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
-                            <span>{isFr ? 'Choisissez la couleur :' : 'اختر لون الساعة المطلوب:'}</span>
+                            <span>{isFr ? 'Choisissez la couleur :' : 'اختر اللون / الخيار المطلوب:'}</span>
                           </span>
                           <span className="text-xs font-bold text-gray-200 bg-white/10 px-2.5 py-0.5 rounded-full border border-white/15">
                             {translateColorName(selectedColor || modalColors[0]?.name || '', lang)}
@@ -797,11 +812,11 @@ export const ProductVideoSection: React.FC = () => {
                             <span>
                               {isFr
                                 ? `Sélection des couleurs du pack (${selectedQuantity} pièces) :`
-                                : `تحديد ألوان الساعات في باقة (${selectedQuantity} قطع):`}
+                                : `تحديد ألوان القطع في باقة (${selectedQuantity} قطع):`}
                             </span>
                           </span>
                           <span className="text-[11px] text-gray-400">
-                            {isFr ? '(Ex : Montre 1 Noir et Montre 2 Or)' : '(مثال: الساعة 1 أسود والساعة 2 أبيض)'}
+                            {isFr ? '(Ex : Pièce 1 Noir et Pièce 2 Blanc)' : '(مثال: القطعة 1 أسود والقطعة 2 أبيض)'}
                           </span>
                         </div>
 
@@ -820,7 +835,7 @@ export const ProductVideoSection: React.FC = () => {
                                   <span className="w-4 h-4 rounded-full gold-gradient-bg text-black font-black text-[10px] flex items-center justify-center">
                                     {itemIdx + 1}
                                   </span>
-                                  <span>{isFr ? `Montre ${itemIdx + 1} :` : `ساعة ${itemIdx + 1}:`}</span>
+                                  <span>{isFr ? `Pièce ${itemIdx + 1} :` : `قطعة ${itemIdx + 1}:`}</span>
                                 </span>
 
                                 <div className="flex items-center gap-1.5 flex-wrap">
@@ -857,6 +872,7 @@ export const ProductVideoSection: React.FC = () => {
                       </div>
                     )}
                   </div>
+                  )}
 
                   {/* Modal Purchase & Direct Order Bar */}
                   <div className="p-4 sm:p-5 bg-[#12151f] flex flex-col md:flex-row items-center justify-between gap-4">
@@ -865,7 +881,7 @@ export const ProductVideoSection: React.FC = () => {
                         src={currentModalPreviewImage}
                         alt={activePlayingVideo.product.name}
                         onError={(e) => {
-                          (e.currentTarget as HTMLImageElement).src = '/assets/luxury_watch_hero.jpg';
+                          (e.currentTarget as HTMLImageElement).src = '/assets/qevorin_hero.jpg';
                         }}
                         className="w-14 h-14 rounded-2xl object-cover border border-white/20 shadow-md flex-shrink-0"
                       />

@@ -4,8 +4,6 @@ import { LanguageProvider, useLanguage } from './context/LanguageContext';
 import { StoreProvider, useStore } from './context/StoreContext';
 import { Header } from './components/Header';
 import { HeroSection } from './components/HeroSection';
-import { TrustGuarantees } from './components/TrustGuarantees';
-import { CategoriesSection } from './components/CategoriesSection';
 import { HowToOrderSection } from './components/HowToOrderSection';
 import { ProductGrid } from './components/ProductGrid';
 import { Footer } from './components/Footer';
@@ -20,9 +18,6 @@ const ProductVideoSection = lazy(() =>
 );
 const WhyChooseUs = lazy(() =>
   import('./components/WhyChooseUs').then((m) => ({ default: m.WhyChooseUs }))
-);
-const CustomerReviews = lazy(() =>
-  import('./components/CustomerReviews').then((m) => ({ default: m.CustomerReviews }))
 );
 const ProductDetailPage = lazy(() =>
   import('./components/ProductDetailPage').then((m) => ({ default: m.ProductDetailPage }))
@@ -195,14 +190,11 @@ const MainContent: React.FC = () => {
         ) : (
           <>
             <HeroSection />
-            <TrustGuarantees />
-            <CategoriesSection />
-            <HowToOrderSection />
             <ProductGrid />
+            <HowToOrderSection />
             <Suspense fallback={<div className="min-h-[320px] bg-[#f8f9fb]" aria-hidden="true" />}>
               <ProductVideoSection />
               <WhyChooseUs />
-              <CustomerReviews />
             </Suspense>
           </>
         )}
@@ -250,7 +242,7 @@ const MainContent: React.FC = () => {
             className="flex flex-col items-center justify-center py-1 px-2 text-gray-700 hover:text-[#996515] active:scale-95 transition min-w-[54px]"
           >
             <Sparkles className="w-5 h-5 text-[#b8860b] mb-0.5" />
-            <span className="text-[10px] font-bold">{isFr ? 'Montres' : 'الساعات'}</span>
+            <span className="text-[10px] font-bold">{isFr ? 'Produits' : 'المنتجات'}</span>
           </button>
 
           {/* Vidéos / الفيديوهات */}
@@ -287,8 +279,8 @@ const MainContent: React.FC = () => {
             href={buildWhatsAppUrl(
               settings?.whatsappNumber,
               isFr
-                ? 'Bonjour, je souhaite obtenir des informations sur les montres et accessoires Noblewatch au Maroc.'
-                : 'السلام عليكم، بغيت نستفسر على ساعات وإكسسوارات Noblewatch بالمغرب'
+                ? 'Bonjour, je souhaite obtenir des informations sur les accessoires auto, articles maison et produits électroniques Qevorin au Maroc.'
+                : 'السلام عليكم، بغيت نستفسر على إكسسوارات السيارات ومستلزمات المنزل والإلكترونيات في Qevorin بالمغرب'
             )}
             target="_blank"
             rel="noopener noreferrer"

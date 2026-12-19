@@ -174,7 +174,7 @@ export function getProductColors(product?: { colors?: Array<{ name: string; code
       return valid;
     }
   }
-  return DEFAULT_WATCH_COLORS;
+  return [];
 }
 
 export interface TierBundleOffer {
@@ -264,36 +264,7 @@ export function calculateTierOffers(
     isPopular: true,
   };
 
-  // Tier 3: 3 pieces
-  let tier3Total: number;
-  if (mode === 'custom' && product?.tieredPricing?.threePiecesPrice && Number(product.tieredPricing.threePiecesPrice) > 0) {
-    tier3Total = Number(product.tieredPricing.threePiecesPrice);
-  } else {
-    const disc3 = Number(product?.tieredPricing?.threePiecesDiscountPercent) || 24;
-    tier3Total = Math.max(tier2Total + 10, Math.round((p1Price * 3 * (1 - disc3 / 100)) / 10) * 10 - 1);
-  }
-  const tier3Original = p1Original * 3;
-  const tier3Savings = Math.max(0, (p1Price * 3) - tier3Total);
-
-  const badge3Raw = product?.tieredPricing?.threePiecesBadge || 'أفضل توفير 🔥';
-  const badge3 = isFr && badge3Raw === 'أفضل توفير 🔥' ? 'Meilleure offre 🔥' : badge3Raw;
-
-  const tier3: TierBundleOffer = {
-    quantity: 3,
-    label: isFr ? '3 Pièces (Coffret)' : '3 قطع (باقة الهدايا)',
-    subLabel: tier3Savings > 0
-      ? (isFr ? `Économisez ${tier3Savings} DH de plus` : `وفر ${tier3Savings} درهم إضافي`)
-      : (isFr ? 'Meilleur rapport qualité-prix' : 'أفضل قيمة مقابل السعر'),
-    totalPrice: tier3Total,
-    originalTotal: tier3Original,
-    unitPrice: Math.round(tier3Total / 3),
-    savingsMAD: Math.max(0, tier3Original - tier3Total),
-    discountPercent: tier3Original > 0 ? Math.round(((tier3Original - tier3Total) / tier3Original) * 100) : 24,
-    badge: badge3,
-    isPopular: false,
-  };
-
-  return [tier1, tier2, tier3];
+  return [tier1, tier2];
 }
 
 export function getBundlePriceForQuantity(
@@ -303,12 +274,16 @@ export function getBundlePriceForQuantity(
 ): { totalPrice: number; savingsMAD: number; unitPrice: number; bundleLabel: string } {
   const isFr = lang === 'fr';
   const offers = calculateTierOffers(product, lang);
-  if (quantity === 1) {
+  if (quantity === 1 || !offers[1]) {
+    const unit = offers[0].unitPrice;
+    const totalPrice = unit * Math.max(1, quantity);
     return {
-      totalPrice: offers[0].totalPrice,
-      savingsMAD: offers[0].savingsMAD,
-      unitPrice: offers[0].unitPrice,
-      bundleLabel: isFr ? '1 pièce' : 'قطعة واحدة (1)',
+      totalPrice,
+      savingsMAD: 0,
+      unitPrice: unit,
+      bundleLabel: quantity === 1
+        ? (isFr ? '1 pièce' : 'قطعة واحدة (1)')
+        : (isFr ? `${quantity} pièces` : `${quantity} قطع`),
     };
   }
   if (quantity === 2) {
@@ -319,16 +294,8 @@ export function getBundlePriceForQuantity(
       bundleLabel: isFr ? 'Pack 2 pièces - Plus populaire' : 'باقة قطعتين (2) - الأكثر طلباً',
     };
   }
-  if (quantity === 3) {
-    return {
-      totalPrice: offers[2].totalPrice,
-      savingsMAD: (offers[0].totalPrice * 3) - offers[2].totalPrice,
-      unitPrice: offers[2].unitPrice,
-      bundleLabel: isFr ? 'Pack 3 pièces - Économie max' : 'باقة 3 قطع (3) - التوفير الأقصى',
-    };
-  }
-  // For quantity > 3, use the best unit price from tier 3
-  const bestUnitPrice = offers[2].unitPrice;
+  // For quantity > 2, use the best available unit price from the 2-piece offer
+  const bestUnitPrice = offers[1].unitPrice;
   const regularTotal = offers[0].totalPrice * quantity;
   const totalPrice = bestUnitPrice * quantity;
   return {
@@ -452,17 +419,17 @@ export function generateCustomerConfirmationMessage(
       selectedColors?: string[];
     }>;
   },
-  storeName: string = 'Noblewatch'
+  storeName: string = 'Qevorin'
 ): string {
   const itemsText = (order.items || [])
     .map((it, idx) => {
       const colorsLine =
         it.selectedColors && it.selectedColors.length > 1
-          ? it.selectedColors.map((c, cIdx) => `⌚ ساعة ${cIdx + 1}: ${c}`).join(' | ')
+          ? it.selectedColors.map((c, cIdx) => `📦 قطعة ${cIdx + 1}: ${c}`).join(' | ')
           : it.color;
       return (
-        `⌚ *المنتج (${idx + 1}):* ${sanitizeWhatsAppText(it.name)}\n` +
-        `   ◈ *الألوان المطلوبة:* ${sanitizeWhatsAppText(colorsLine)}\n` +
+        `📦 *المنتج (${idx + 1}):* ${sanitizeWhatsAppText(it.name)}\n` +
+        `   ◈ *الألوان / الخيارات:* ${sanitizeWhatsAppText(colorsLine)}\n` +
         `   ▪ *الكمية:* ${it.quantity} ${it.bundleLabel ? `[${sanitizeWhatsAppText(it.bundleLabel)}]` : ''}`
       );
     })
@@ -471,12 +438,12 @@ export function generateCustomerConfirmationMessage(
   const origin =
     typeof window !== 'undefined' && window.location.origin
       ? window.location.origin
-      : 'https://noblewatch.ma';
+      : 'https://qevorin.ma';
   const confirmUrl = `${origin}/#confirm-order?id=${encodeURIComponent(order.id)}`;
 
   return sanitizeWhatsAppText(
     `✨ السلام عليكم ورحمة الله أخي/أختي *${order.customerName}*\n\n` +
-      `⌚ معك خدمة تأكيد ومتابعة الطلبات من متجر *${storeName}* للساعات الفاخرة بالمغرب\n\n` +
+      `📦 معك خدمة تأكيد ومتابعة الطلبات من متجر *${storeName}* لإكسسوارات السيارات والمنزل والإلكترونيات بالمغرب\n\n` +
       `✅ تم تسجيل طلبيتك بنجاح برقم: *#${order.orderNumber}*\n\n` +
       `☑ *تفاصيل الطلبية كاملة:*\n` +
       `${itemsText}\n\n` +
@@ -484,7 +451,7 @@ export function generateCustomerConfirmationMessage(
       `⚡ *الشحن والتوصيل السريع:* *مجاناً 0 درهم* لجميع مدن وقرى المغرب ✈\n` +
       `➤ *عنوان التسليم:* ${order.city} - ${order.address}\n\n` +
       `⚖ *حق الفحص والمعاينة قبل الدفع:*\n` +
-      `يحق لك فحص ومعاينة ساعتك بيدك والتأكد من لمعانها وجودتها قبل تسليم أي درهم للموزع، مع ضمان لمدة سنة كاملة ✅\n\n` +
+      `يحق لك فحص ومعاينة منتجك والتأكد من جودته وعمله قبل تسليم أي درهم للموزع، مع ضمان لمدة سنة كاملة ✅\n\n` +
       `━━━━━━━━━━━━━━━━━━━━\n` +
       `⬇ *يرجى تأكيد شحن الطلبية للبدء في تجهيزها فوراً:* ⬇\n\n` +
       `✅ *لتأكيد الطلب للشحن:* قم بالرد على هذه الرسالة بكلمة: (*تأكيد*) أو (*نعم*)\n` +
@@ -492,14 +459,14 @@ export function generateCustomerConfirmationMessage(
       `✏ *لتعديل اللون أو العنوان:* أرسل التعديل المطلوب مباشرة في هذه المحادثة\n\n` +
       `➡ *أو اضغط على الرابط التالي للتأكيد أو الإلغاء بنقرة واحدة:*\n` +
       `${confirmUrl}\n\n` +
-      `يسعدنا دائماً خدمتك ونتمنى لك تجربة تسوق راقية وفخمة! ✨`
+      `يسعدنا دائماً خدمتك ونتمنى لك تجربة تسوق موفقة مع ${storeName}! ✨`
   );
 }
 
 /**
  * Get direct WhatsApp link to customer phone with prefilled confirmation message
  */
-export function getWhatsAppCustomerOrderUrl(order: any, storeName = 'Noblewatch'): string {
+export function getWhatsAppCustomerOrderUrl(order: any, storeName = 'Qevorin'): string {
   const msg = generateCustomerConfirmationMessage(order, storeName);
   return buildWhatsAppUrl(order.phone, msg);
 }
@@ -524,16 +491,16 @@ export function generateCustomerShippedMessage(
       selectedColors?: string[];
     }>;
   },
-  storeName: string = 'Noblewatch'
+  storeName: string = 'Qevorin'
 ): string {
   const itemsText = (order.items || [])
     .map((it, idx) => {
       const colorsLine =
         it.selectedColors && it.selectedColors.length > 1
-          ? it.selectedColors.map((c, cIdx) => `ساعة ${cIdx + 1}: ${c}`).join(' | ')
+          ? it.selectedColors.map((c, cIdx) => `قطعة ${cIdx + 1}: ${c}`).join(' | ')
           : it.color;
       return (
-        `⌚ *المنتج (${idx + 1}):* ${sanitizeWhatsAppText(it.name)}\n` +
+        `📦 *المنتج (${idx + 1}):* ${sanitizeWhatsAppText(it.name)}\n` +
         `   ◈ *اللون:* ${sanitizeWhatsAppText(colorsLine)} | ▪ *الكمية:* ${it.quantity}`
       );
     })
@@ -542,12 +509,12 @@ export function generateCustomerShippedMessage(
   const origin =
     typeof window !== 'undefined' && window.location.origin
       ? window.location.origin
-      : 'https://noblewatch.ma';
+      : 'https://qevorin.ma';
   const trackUrl = `${origin}/#track?order=${encodeURIComponent(order.orderNumber)}`;
 
   return sanitizeWhatsAppText(
     `✨ السلام عليكم ورحمة الله أخي/أختي *${order.customerName}*\n\n` +
-      `⌚ معك قسم الشحن والمتابعة في متجر *${storeName}* للساعات الفاخرة\n\n` +
+      `📦 معك قسم الشحن والمتابعة في متجر *${storeName}* لإكسسوارات السيارات والمنزل والإلكترونيات\n\n` +
       `✅ يسعدنا إبلاغك بأنه *تم شحن طلبيتك بنجاح* وتوجيهها عبر شركة التوصيل السريع! ⚡✈\n\n` +
       `⏳ *مدة التوصيل المتوقعة (خلال 24 ساعة):*\n` +
       `سوف تتوصل بطلبك خلال *24 ساعة* بإذن الله، وسيقوم موزع شركة التوصيل بالاتصال بك هاتفياً قبل الوصول لتسليمك الطرد.\n\n` +
@@ -562,14 +529,14 @@ export function generateCustomerShippedMessage(
       `⚖ *ضمان الثقة:* يمكنك معاينة وفحص طلبيتك قبل تسليم المبلغ للموزع.\n\n` +
       `➡ *لتتبع حالة طلبك مباشرة:*\n` +
       `${trackUrl}\n\n` +
-      `نتمنى لك استلاماً موفقاً وتجربة راقية مع ساعاتنا! ✨⌚`
+      `نتمنى لك استلاماً موفقاً وتجربة رائعة مع منتجاتنا! ✨📦`
   );
 }
 
 /**
  * Get direct WhatsApp link with the professional 24h shipping notification message
  */
-export function getWhatsAppCustomerShippedUrl(order: any, storeName = 'Noblewatch'): string {
+export function getWhatsAppCustomerShippedUrl(order: any, storeName = 'Qevorin'): string {
   const msg = generateCustomerShippedMessage(order, storeName);
   return buildWhatsAppUrl(order.phone, msg);
 }

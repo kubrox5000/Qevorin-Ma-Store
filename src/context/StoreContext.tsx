@@ -106,7 +106,7 @@ interface StoreContextType {
 
 const StoreContext = createContext<StoreContextType | undefined>(undefined);
 
-const STORE_SNAPSHOT_KEY = 'noblewatch_store_snapshot_v1';
+const STORE_SNAPSHOT_KEY = 'qevorin_store_snapshot_v2';
 
 interface StoreSnapshot {
   settings: StoreSettings | null;
@@ -117,6 +117,8 @@ interface StoreSnapshot {
 
 const readInitialSnapshot = (): StoreSnapshot => {
   try {
+    localStorage.removeItem('qevorin_store_snapshot_v1');
+    localStorage.removeItem('noblewatch_saved_products');
     const raw = localStorage.getItem(STORE_SNAPSHOT_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
@@ -126,13 +128,6 @@ const readInitialSnapshot = (): StoreSnapshot => {
         products: Array.isArray(parsed.products) ? parsed.products : [],
         reviews: Array.isArray(parsed.reviews) ? parsed.reviews : [],
       };
-    }
-    const savedProducts = localStorage.getItem('noblewatch_saved_products');
-    if (savedProducts) {
-      const parsedProds = JSON.parse(savedProducts);
-      if (Array.isArray(parsedProds) && parsedProds.length > 0) {
-        return { settings: null, categories: [], products: parsedProds, reviews: [] };
-      }
     }
   } catch {
     // ignore corrupted cache
@@ -883,7 +878,7 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
             schedulePersistSnapshot({ products: next });
             return next;
           });
-          showToast('تمت إضافة الساعة الجديدة وحفظها بنجاح', 'success');
+          showToast('تمت إضافة المنتج الجديد وحفظه بنجاح', 'success');
           return { ok: true, product: data.product };
         }
 
@@ -892,7 +887,7 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
         return { ok: false, message: errMsg };
       } catch (err) {
         console.error('Error adding product:', err);
-        const msg = 'فشل الاتصال بالخادم أثناء إضافة الساعة';
+        const msg = 'فشل الاتصال بالخادم أثناء إضافة المنتج';
         showToast(msg, 'error');
         return { ok: false, message: msg };
       }
@@ -938,16 +933,16 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
             schedulePersistSnapshot({ products: next });
             return next;
           });
-          showToast('تم تعديل بيانات الساعة وحفظها بنجاح', 'success');
+          showToast('تم تعديل بيانات المنتج وحفظها بنجاح', 'success');
           return { ok: true, product: data.product };
         }
 
-        const errMsg = data?.message || 'تعذر حفظ تعديلات الساعة، يرجى المحاولة مرة أخرى';
+        const errMsg = data?.message || 'تعذر حفظ تعديلات المنتج، يرجى المحاولة مرة أخرى';
         showToast(errMsg, 'error');
         return { ok: false, message: errMsg };
       } catch (err) {
         console.error('Error updating product:', err);
-        const msg = 'فشل الاتصال بالخادم أثناء حفظ تعديلات الساعة';
+        const msg = 'فشل الاتصال بالخادم أثناء حفظ تعديلات المنتج';
         showToast(msg, 'error');
         return { ok: false, message: msg };
       }
@@ -974,13 +969,13 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
             schedulePersistSnapshot({ products: next });
             return next;
           });
-          showToast('تم حذف الساعة من المتجر بنجاح', 'info');
+          showToast('تم حذف المنتج من المتجر بنجاح', 'info');
           return true;
         }
-        showToast(data?.message || 'تعذر حذف الساعة', 'error');
+        showToast(data?.message || 'تعذر حذف المنتج', 'error');
         return false;
       } catch {
-        showToast('تعذر الاتصال بالخادم لحذف الساعة', 'error');
+        showToast('تعذر الاتصال بالخادم لحذف المنتج', 'error');
         return false;
       }
     },

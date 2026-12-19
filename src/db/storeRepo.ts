@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { asc, desc, eq, inArray, sql } from 'drizzle-orm';
-import { db } from './index.ts';
+import { createPool, db, isDatabaseAvailable, markDatabaseUnavailable } from './index.ts';
 import {
   categories as categoriesTable,
   deletedOrders as deletedOrdersTable,
@@ -23,12 +23,8 @@ import type {
   SecurityBlockLog,
   StoreSettings,
   TrackingPixelsSettings,
+  WatchVideo,
 } from '../types.ts';
-import {
-  LACOSTE_BRACELETS_CATALOG,
-  MEN_BRACELETS_CATALOG,
-} from './braceletsCatalog.ts';
-import { WOMEN_JEWELRY_CATALOG } from './womenJewelryCatalog.ts';
 
 function normalizeMoroccanCityName(city: string): string {
   const trimmed = String(city || '').trim();
@@ -85,6 +81,13 @@ export const DEFAULT_TRACKING_PIXELS: TrackingPixelsSettings = {
 
 export const DEFAULT_PROMO_CODES: PromoCode[] = [
   {
+    code: 'QEVORIN10',
+    type: 'percent',
+    value: 10,
+    active: true,
+    minOrderAmount: 0,
+  },
+  {
     code: 'NOBLE10',
     type: 'percent',
     value: 10,
@@ -105,6 +108,14 @@ export interface StoreDatabaseSnapshot {
 
 // Fast in-memory read-through cache kept warm across mutations
 let cachedSnapshot: StoreDatabaseSnapshot | null = null;
+let cachedSnapshotAt = 0;
+const PUBLIC_CATALOG_CACHE_TTL_MS = 3000;
+let memorySnapshot: StoreDatabaseSnapshot | null = null;
+const memoryMediaAssets = new Map<
+  string,
+  { filename: string; mimeType: string; buffer: Buffer; size: number; createdAt: Date }
+>();
+const memoryMediaChunks = new Map<string, Map<number, Buffer>>();
 let cacheVersion = 1;
 let seedPromise: Promise<void> | null = null;
 
@@ -118,13 +129,14 @@ export function bumpStoreCacheVersion() {
 
 export function invalidateStoreCache() {
   cachedSnapshot = null;
+  cachedSnapshotAt = 0;
   cacheVersion += 1;
 }
 
-function recalculateCachedCategoryCounts() {
-  if (!cachedSnapshot) return;
-  const products = cachedSnapshot.products || [];
-  cachedSnapshot.categories = (cachedSnapshot.categories || []).map((cat) => {
+function recalculateSnapshotCategoryCounts(snapshot: StoreDatabaseSnapshot | null) {
+  if (!snapshot) return;
+  const products = snapshot.products || [];
+  snapshot.categories = (snapshot.categories || []).map((cat) => {
     if (cat.id === 'all' || cat.slug === 'all') {
       return { ...cat, count: products.filter((p) => p.isPublished).length };
     }
@@ -136,6 +148,73 @@ function recalculateCachedCategoryCounts() {
     ).length;
     return { ...cat, count };
   });
+}
+
+function recalculateCachedCategoryCounts() {
+  recalculateSnapshotCategoryCounts(cachedSnapshot);
+  recalculateSnapshotCategoryCounts(memorySnapshot);
+}
+
+function buildMemorySnapshotFromSeed(): StoreDatabaseSnapshot {
+  if (memorySnapshot) return memorySnapshot;
+
+  let json: any = {};
+  const seedFilePath = resolveSeedFile();
+  if (fs.existsSync(seedFilePath)) {
+    try {
+      json = JSON.parse(fs.readFileSync(seedFilePath, 'utf-8'));
+    } catch (err) {
+      console.error('Failed to parse data/store.json for in-memory fallback:', err);
+    }
+  }
+
+  const s = json.settings || {};
+  const settings = buildSettingsObject({
+    id: 1,
+    storeName: s.storeName || 'Qevorin',
+    tagline: s.tagline || '',
+    announcementText: s.announcementText || '',
+    currency: s.currency || 'د.م.',
+    whatsappNumber: s.whatsappNumber || '',
+    contactPhone: s.contactPhone || '',
+    contactEmail: s.contactEmail || '',
+    city: s.city || 'الدار البيضاء',
+    heroTitle: s.heroTitle || '',
+    heroSubtitle: s.heroSubtitle || '',
+    heroBadge: s.heroBadge || '',
+    heroImage: s.heroImage || '/assets/qevorin_hero.jpg',
+    heroCtaText: s.heroCtaText || 'اكتشف المجموعة الآن',
+    heroSecondaryText: s.heroSecondaryText || 'تواصل عبر واتساب',
+    freeShippingThreshold: Number(s.freeShippingThreshold) || 0,
+    adminPasswordHash: s.adminPasswordHash || 'admin123',
+    socialLinks: s.socialLinks || {},
+    orderSecurity: { ...DEFAULT_ORDER_SECURITY, ...(s.orderSecurity || {}) },
+    trackingPixels: { ...DEFAULT_TRACKING_PIXELS, ...(s.trackingPixels || {}) },
+    faqs: Array.isArray(s.faqs) ? s.faqs : [],
+    policies: s.policies || {},
+    updatedAt: new Date(),
+  });
+
+  const categories: Category[] = [
+    {
+      id: 'all',
+      name: 'جميع المنتجات',
+      nameFr: 'Tous les produits',
+      slug: 'all',
+      count: 0,
+    },
+  ];
+
+  memorySnapshot = {
+    settings,
+    categories,
+    products: [],
+    orders: [],
+    reviews: [],
+    securityLogs: [],
+    deletedOrderIds: [],
+  };
+  return memorySnapshot;
 }
 
 function buildSettingsObject(row: typeof storeSettingsTable.$inferSelect | undefined): StoreSettings & { adminPasswordHash?: string } {
@@ -158,7 +237,7 @@ function buildSettingsObject(row: typeof storeSettingsTable.$inferSelect | undef
   const cleanWhatsApp = stripBidi(row?.whatsappNumber);
   const rawSocial = ((row?.socialLinks as any) || {}) as Record<string, string>;
   return {
-    storeName: row?.storeName || 'Noblewatch',
+    storeName: row?.storeName || 'Qevorin',
     tagline: row?.tagline || '',
     announcementText: row?.announcementText || '',
     currency: row?.currency || 'د.م.',
@@ -169,7 +248,7 @@ function buildSettingsObject(row: typeof storeSettingsTable.$inferSelect | undef
     heroTitle: row?.heroTitle || '',
     heroSubtitle: row?.heroSubtitle || '',
     heroBadge: row?.heroBadge || '',
-    heroImage: row?.heroImage || '/assets/watches_and_accessories_hero.jpg',
+    heroImage: row?.heroImage || '/assets/qevorin_hero.jpg',
     heroCtaText: row?.heroCtaText || 'اكتشف المجموعة الآن',
     heroSecondaryText: row?.heroSecondaryText || 'تواصل عبر واتساب',
     freeShippingThreshold: row?.freeShippingThreshold ?? 0,
@@ -266,19 +345,25 @@ function mapReviewRow(row: typeof reviewsTable.$inferSelect): Review {
 let schemaEnsured = false;
 
 export async function ensureDatabaseSchema(): Promise<void> {
+  if (!isDatabaseAvailable()) {
+    schemaEnsured = true;
+    return;
+  }
   if (schemaEnsured) return;
 
   try {
+    await db.execute(sql`CREATE SCHEMA IF NOT EXISTS qevorin;`);
+
     const regCheck = await db.execute(sql`
       SELECT
-        to_regclass('public.store_settings') AS has_settings,
-        to_regclass('public.products') AS has_products,
-        to_regclass('public.media_assets') AS has_media_assets,
-        to_regclass('public.media_chunks') AS has_media_chunks,
+        to_regclass('qevorin.store_settings') AS has_settings,
+        to_regclass('qevorin.products') AS has_products,
+        to_regclass('qevorin.media_assets') AS has_media_assets,
+        to_regclass('qevorin.media_chunks') AS has_media_chunks,
         EXISTS (
           SELECT 1
           FROM information_schema.columns
-          WHERE table_schema = 'public'
+          WHERE table_schema = 'qevorin'
             AND table_name = 'store_settings'
             AND column_name = 'tracking_pixels'
         ) AS has_tracking_pixels
@@ -297,14 +382,14 @@ export async function ensureDatabaseSchema(): Promise<void> {
 
     if (row.has_settings && !row.has_tracking_pixels) {
       await db.execute(sql`
-        ALTER TABLE store_settings
+        ALTER TABLE qevorin.store_settings
         ADD COLUMN IF NOT EXISTS tracking_pixels jsonb NOT NULL DEFAULT '{}'::jsonb;
       `);
     }
 
     if (!row.has_settings || !row.has_products) {
       await db.execute(sql`
-        CREATE TABLE IF NOT EXISTS users (
+        CREATE TABLE IF NOT EXISTS qevorin.users (
           id serial PRIMARY KEY,
           uid text NOT NULL UNIQUE,
           email text NOT NULL,
@@ -315,9 +400,9 @@ export async function ensureDatabaseSchema(): Promise<void> {
       `);
 
       await db.execute(sql`
-        CREATE TABLE IF NOT EXISTS store_settings (
+        CREATE TABLE IF NOT EXISTS qevorin.store_settings (
           id integer PRIMARY KEY,
-          store_name text NOT NULL DEFAULT 'Noblewatch',
+          store_name text NOT NULL DEFAULT 'Qevorin',
           tagline text NOT NULL DEFAULT '',
           announcement_text text NOT NULL DEFAULT '',
           currency text NOT NULL DEFAULT 'د.م.',
@@ -328,7 +413,7 @@ export async function ensureDatabaseSchema(): Promise<void> {
           hero_title text NOT NULL DEFAULT '',
           hero_subtitle text NOT NULL DEFAULT '',
           hero_badge text NOT NULL DEFAULT '',
-          hero_image text NOT NULL DEFAULT '/assets/watches_and_accessories_hero.jpg',
+          hero_image text NOT NULL DEFAULT '/assets/qevorin_hero.jpg',
           hero_cta_text text NOT NULL DEFAULT 'اكتشف المجموعة الآن',
           hero_secondary_text text NOT NULL DEFAULT 'تواصل عبر واتساب',
           free_shipping_threshold integer NOT NULL DEFAULT 0,
@@ -343,7 +428,7 @@ export async function ensureDatabaseSchema(): Promise<void> {
       `);
 
       await db.execute(sql`
-        CREATE TABLE IF NOT EXISTS categories (
+        CREATE TABLE IF NOT EXISTS qevorin.categories (
           id text PRIMARY KEY,
           name text NOT NULL,
           slug text NOT NULL,
@@ -353,7 +438,7 @@ export async function ensureDatabaseSchema(): Promise<void> {
       `);
 
       await db.execute(sql`
-        CREATE TABLE IF NOT EXISTS products (
+        CREATE TABLE IF NOT EXISTS qevorin.products (
           id text PRIMARY KEY,
           sku text NOT NULL,
           name text NOT NULL,
@@ -385,7 +470,7 @@ export async function ensureDatabaseSchema(): Promise<void> {
       `);
 
       await db.execute(sql`
-        CREATE TABLE IF NOT EXISTS orders (
+        CREATE TABLE IF NOT EXISTS qevorin.orders (
           id text PRIMARY KEY,
           order_number text NOT NULL UNIQUE,
           date text NOT NULL,
@@ -412,7 +497,7 @@ export async function ensureDatabaseSchema(): Promise<void> {
       `);
 
       await db.execute(sql`
-        CREATE TABLE IF NOT EXISTS reviews (
+        CREATE TABLE IF NOT EXISTS qevorin.reviews (
           id text PRIMARY KEY,
           product_id text NOT NULL,
           author text NOT NULL,
@@ -428,14 +513,14 @@ export async function ensureDatabaseSchema(): Promise<void> {
       `);
 
       await db.execute(sql`
-        CREATE TABLE IF NOT EXISTS deleted_orders (
+        CREATE TABLE IF NOT EXISTS qevorin.deleted_orders (
           id text PRIMARY KEY,
           deleted_at timestamp DEFAULT now()
         );
       `);
 
       await db.execute(sql`
-        CREATE TABLE IF NOT EXISTS security_logs (
+        CREATE TABLE IF NOT EXISTS qevorin.security_logs (
           id text PRIMARY KEY,
           time text NOT NULL,
           reason_type text NOT NULL,
@@ -451,7 +536,7 @@ export async function ensureDatabaseSchema(): Promise<void> {
 
     if (!row.has_media_assets) {
       await db.execute(sql`
-        CREATE TABLE IF NOT EXISTS media_assets (
+        CREATE TABLE IF NOT EXISTS qevorin.media_assets (
           filename text PRIMARY KEY,
           mime_type text NOT NULL,
           data_base64 text NOT NULL,
@@ -463,7 +548,7 @@ export async function ensureDatabaseSchema(): Promise<void> {
 
     if (!row.has_media_chunks) {
       await db.execute(sql`
-        CREATE TABLE IF NOT EXISTS media_chunks (
+        CREATE TABLE IF NOT EXISTS qevorin.media_chunks (
           id text PRIMARY KEY,
           upload_id text NOT NULL,
           chunk_index integer NOT NULL,
@@ -478,194 +563,344 @@ export async function ensureDatabaseSchema(): Promise<void> {
     if (code === '42501') {
       console.warn('Skipping runtime DDL due to restricted DB role privileges.');
     } else {
-      throw err;
+      markDatabaseUnavailable(err);
     }
   }
 
   schemaEnsured = true;
 }
 
-// Idempotently seed the 20 men's fashion bracelets into whichever PostgreSQL DB is active (at most once)
-async function ensureMenBraceletsSeeded(): Promise<void> {
-  const existingBr = await db
-    .select({ id: productsTable.id })
-    .from(productsTable)
-    .where(sql`${productsTable.id} LIKE 'prod-br-%'`)
-    .limit(1);
+let hasPublicCatalogCache: boolean | null = null;
 
-  if (existingBr.length > 0) {
-    return;
+async function hasPublicCatalogTables(): Promise<boolean> {
+  if (!isDatabaseAvailable()) return false;
+  if (hasPublicCatalogCache !== null) return hasPublicCatalogCache;
+  try {
+    const res = await db.execute(sql`
+      SELECT
+        to_regclass('public.products') IS NOT NULL AS has_pub_products,
+        to_regclass('public.categories') IS NOT NULL AS has_pub_categories
+    `);
+    const row = (res as any)?.rows?.[0] || {};
+    hasPublicCatalogCache = Boolean(row.has_pub_products && row.has_pub_categories);
+  } catch {
+    hasPublicCatalogCache = false;
   }
-
-  await db
-    .insert(categoriesTable)
-    .values({
-      id: 'men-accessories',
-      name: 'إكسسوارات رجالية',
-      slug: 'men-accessories',
-      count: MEN_BRACELETS_CATALOG.length,
-      sortOrder: 3,
-    })
-    .onConflictDoNothing();
-
-  await db
-    .insert(productsTable)
-    .values(
-      MEN_BRACELETS_CATALOG.map((p) => ({
-        id: p.id,
-        sku: p.sku,
-        name: p.name,
-        subtitle: p.subtitle,
-        category: p.category,
-        categories: p.categories,
-        price: p.price,
-        wholesalePrice: p.wholesalePrice,
-        shippingCostPerOrder: p.shippingCostPerOrder,
-        originalPrice: p.originalPrice,
-        discountPercent: p.discountPercent,
-        rating: p.rating,
-        reviewCount: p.reviewCount,
-        stock: p.stock,
-        isNew: p.isNew,
-        isSpecialOffer: p.isSpecialOffer,
-        isPublished: p.isPublished,
-        colors: p.colors,
-        images: p.images,
-        videos: p.videos,
-        specs: p.specs,
-        boxContents: p.boxContents,
-        description: p.description,
-        features: p.features,
-        tieredPricing: p.tieredPricing,
-        sortOrder: p.sortOrder,
-      }))
-    )
-    .onConflictDoNothing();
-
-  console.log(`✅ Seeded ${MEN_BRACELETS_CATALOG.length} men's fashion bracelets into PostgreSQL.`);
+  return hasPublicCatalogCache;
 }
 
-// Idempotently seed the 5 Lacoste Metropole & Strass bracelets (199 MAD) into the active PostgreSQL DB
-async function ensureLacosteBraceletsSeeded(): Promise<void> {
-  const existingLacoste = await db
-    .select({ id: productsTable.id })
-    .from(productsTable)
-    .where(sql`${productsTable.id} LIKE 'prod-lacoste-%'`)
-    .limit(1);
-
-  if (existingLacoste.length > 0) {
-    return;
-  }
-
-  await db
-    .insert(categoriesTable)
-    .values({
-      id: 'men-accessories',
-      name: 'إكسسوارات رجالية',
-      slug: 'men-accessories',
-      count: MEN_BRACELETS_CATALOG.length + LACOSTE_BRACELETS_CATALOG.length,
-      sortOrder: 3,
-    })
-    .onConflictDoNothing();
-
-  await db
-    .insert(productsTable)
-    .values(
-      LACOSTE_BRACELETS_CATALOG.map((p) => ({
-        id: p.id,
-        sku: p.sku,
-        name: p.name,
-        subtitle: p.subtitle,
-        category: p.category,
-        categories: p.categories,
-        price: p.price,
-        wholesalePrice: p.wholesalePrice,
-        shippingCostPerOrder: p.shippingCostPerOrder,
-        originalPrice: p.originalPrice,
-        discountPercent: p.discountPercent,
-        rating: p.rating,
-        reviewCount: p.reviewCount,
-        stock: p.stock,
-        isNew: p.isNew,
-        isSpecialOffer: p.isSpecialOffer,
-        isPublished: p.isPublished,
-        colors: p.colors,
-        images: p.images,
-        videos: p.videos,
-        specs: p.specs,
-        boxContents: p.boxContents,
-        description: p.description,
-        features: p.features,
-        tieredPricing: p.tieredPricing,
-        sortOrder: p.sortOrder,
-      }))
+async function ensureProductVideosTable(pool: NonNullable<ReturnType<typeof createPool>>): Promise<void> {
+  await pool.query('CREATE SCHEMA IF NOT EXISTS qevorin');
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS qevorin.product_videos (
+      product_id text PRIMARY KEY,
+      videos jsonb NOT NULL DEFAULT '[]'::jsonb,
+      updated_at timestamptz NOT NULL DEFAULT now()
     )
-    .onConflictDoNothing();
-
-  console.log(`✅ Seeded ${LACOSTE_BRACELETS_CATALOG.length} Lacoste men's bracelets (199 MAD) into PostgreSQL.`);
+  `);
 }
 
-// Idempotently seed the 22 women's jewelry items under 'women-accessories' into PostgreSQL
-async function ensureWomenJewelrySeeded(): Promise<void> {
-  const existingWj = await db
-    .select({ id: productsTable.id })
-    .from(productsTable)
-    .where(sql`${productsTable.id} LIKE 'prod-wj-%'`)
-    .limit(1);
-
-  if (existingWj.length > 0) {
-    return;
+function normalizeDbVideos(raw: unknown): WatchVideo[] {
+  let list: unknown = raw;
+  if (typeof list === 'string') {
+    try {
+      list = JSON.parse(list);
+    } catch {
+      return [];
+    }
   }
-
-  await db
-    .insert(categoriesTable)
-    .values({
-      id: 'women-accessories',
-      name: 'إكسسوارات نسائية',
-      slug: 'women-accessories',
-      count: WOMEN_JEWELRY_CATALOG.length,
-      sortOrder: 4,
-    })
-    .onConflictDoNothing();
-
-  await db
-    .insert(productsTable)
-    .values(
-      WOMEN_JEWELRY_CATALOG.map((p) => ({
-        id: p.id,
-        sku: p.sku,
-        name: p.name,
-        subtitle: p.subtitle,
-        category: p.category,
-        categories: p.categories,
-        price: p.price,
-        wholesalePrice: p.wholesalePrice,
-        shippingCostPerOrder: p.shippingCostPerOrder,
-        originalPrice: p.originalPrice,
-        discountPercent: p.discountPercent,
-        rating: p.rating,
-        reviewCount: p.reviewCount,
-        stock: p.stock,
-        isNew: p.isNew,
-        isSpecialOffer: p.isSpecialOffer,
-        isPublished: p.isPublished,
-        colors: p.colors,
-        images: p.images,
-        videos: p.videos,
-        specs: p.specs,
-        boxContents: p.boxContents,
-        description: p.description,
-        features: p.features,
-        tieredPricing: p.tieredPricing,
-        sortOrder: p.sortOrder,
-      }))
-    )
-    .onConflictDoNothing();
-
-  console.log(`✅ Seeded ${WOMEN_JEWELRY_CATALOG.length} women's jewelry items into PostgreSQL.`);
+  if (!Array.isArray(list)) return [];
+  return list
+    .filter((v: any) => v && typeof v.url === 'string' && v.url.trim().length > 0)
+    .map((v: any) => ({
+      title: String(v.title || '').trim(),
+      url: String(v.url).trim(),
+      poster: String(v.poster || ''),
+      ...(v.duration ? { duration: String(v.duration) } : {}),
+      ...(v.aspect === '9:16' || v.aspect === '16:9' ? { aspect: v.aspect } : {}),
+    }));
 }
 
-// Lazily import initial data from data/store.json into PostgreSQL only on first request if DB is empty
+async function ensureProductMetaTable(pool: NonNullable<ReturnType<typeof createPool>>): Promise<void> {
+  await pool.query('CREATE SCHEMA IF NOT EXISTS qevorin');
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS qevorin.product_meta (
+      product_id text PRIMARY KEY,
+      colors jsonb,
+      tiered_pricing jsonb,
+      features jsonb,
+      stock integer,
+      wholesale_price double precision,
+      shipping_cost_per_order double precision,
+      updated_at timestamptz NOT NULL DEFAULT now()
+    )
+  `);
+}
+
+function parseJsonMaybe<T>(raw: unknown): T | undefined {
+  if (raw === null || raw === undefined) return undefined;
+  if (typeof raw === 'string') {
+    try {
+      return JSON.parse(raw) as T;
+    } catch {
+      return undefined;
+    }
+  }
+  return raw as T;
+}
+
+async function saveProductMeta(
+  pool: NonNullable<ReturnType<typeof createPool>>,
+  product: Product
+): Promise<void> {
+  await ensureProductMetaTable(pool);
+  const colors = Array.isArray(product.colors)
+    ? product.colors.filter((c) => c && String(c.name || '').trim() !== '')
+    : [];
+  const features = Array.isArray(product.features)
+    ? product.features.map((f) => String(f || '').trim()).filter(Boolean)
+    : [];
+  const stock = Number.isFinite(Number(product.stock))
+    ? Math.max(0, Math.floor(Number(product.stock)))
+    : 25;
+  const wholesalePrice = Number.isFinite(Number(product.wholesalePrice))
+    ? Math.max(0, Number(product.wholesalePrice))
+    : 0;
+  const shippingCostPerOrder = Number.isFinite(Number(product.shippingCostPerOrder))
+    ? Math.max(0, Number(product.shippingCostPerOrder))
+    : 0;
+  const tieredPricingJson = product.tieredPricing
+    ? JSON.stringify(product.tieredPricing)
+    : null;
+
+  await pool.query(
+    `INSERT INTO qevorin.product_meta (
+      product_id, colors, tiered_pricing, features, stock, wholesale_price, shipping_cost_per_order, updated_at
+    ) VALUES ($1, $2::jsonb, $3::jsonb, $4::jsonb, $5, $6, $7, now())
+    ON CONFLICT (product_id) DO UPDATE SET
+      colors = EXCLUDED.colors,
+      tiered_pricing = EXCLUDED.tiered_pricing,
+      features = EXCLUDED.features,
+      stock = EXCLUDED.stock,
+      wholesale_price = EXCLUDED.wholesale_price,
+      shipping_cost_per_order = EXCLUDED.shipping_cost_per_order,
+      updated_at = now()`,
+    [
+      product.id,
+      JSON.stringify(colors),
+      tieredPricingJson,
+      JSON.stringify(features),
+      stock,
+      wholesalePrice,
+      shippingCostPerOrder,
+    ]
+  );
+}
+
+async function fetchPublicCatalogFromDb(): Promise<{
+  categories: Category[];
+  products: Product[];
+} | null> {
+  const pool = createPool();
+  if (!pool) return null;
+
+  const [catRes, prodRes, varCheckRes] = await Promise.all([
+    pool.query('SELECT id, name, name_fr, slug, icon, description, description_fr, product_count FROM public.categories ORDER BY created_at ASC'),
+    pool.query('SELECT id, title, title_fr, slug, description, description_fr, category_id, category_name, category_name_fr, price, compare_at_price, images, video_url, badge, rating, review_count, is_published, created_at FROM public.products ORDER BY created_at DESC'),
+    pool.query("SELECT to_regclass('public.product_variants') IS NOT NULL AS has_variants, to_regclass('public.product_specifications') IS NOT NULL AS has_specs, to_regclass('qevorin.product_videos') IS NOT NULL AS has_product_videos, to_regclass('qevorin.product_meta') IS NOT NULL AS has_product_meta"),
+  ]);
+
+  const { has_variants, has_specs, has_product_videos, has_product_meta } = varCheckRes.rows[0] || {};
+  const [varRes, specRes, videosRes, metaRes] = await Promise.all([
+    has_variants
+      ? pool.query('SELECT id, product_id, name, name_fr, sku, price, compare_at_price, color_hex, size FROM public.product_variants ORDER BY created_at ASC')
+      : Promise.resolve({ rows: [] as any[] }),
+    has_specs
+      ? pool.query('SELECT id, product_id, spec_key, spec_value, spec_key_fr, spec_value_fr FROM public.product_specifications ORDER BY id ASC')
+      : Promise.resolve({ rows: [] as any[] }),
+    has_product_videos
+      ? pool.query('SELECT product_id, videos FROM qevorin.product_videos')
+      : Promise.resolve({ rows: [] as any[] }),
+    has_product_meta
+      ? pool.query('SELECT product_id, colors, tiered_pricing, features, stock, wholesale_price, shipping_cost_per_order FROM qevorin.product_meta')
+      : Promise.resolve({ rows: [] as any[] }),
+  ]);
+
+  const variantsByProduct = new Map<string, any[]>();
+  for (const v of varRes.rows) {
+    const list = variantsByProduct.get(v.product_id) || [];
+    list.push(v);
+    variantsByProduct.set(v.product_id, list);
+  }
+
+  const specsByProduct = new Map<string, any[]>();
+  for (const sp of specRes.rows) {
+    const list = specsByProduct.get(sp.product_id) || [];
+    list.push(sp);
+    specsByProduct.set(sp.product_id, list);
+  }
+
+  const videosByProduct = new Map<string, WatchVideo[]>();
+  for (const vr of videosRes.rows) {
+    videosByProduct.set(String(vr.product_id), normalizeDbVideos(vr.videos));
+  }
+
+  const metaByProduct = new Map<string, any>();
+  for (const mr of metaRes.rows) {
+    metaByProduct.set(String(mr.product_id), mr);
+  }
+
+  const mappedProducts: Product[] = prodRes.rows.map((row: any, idx: number) => {
+    const images: string[] = Array.isArray(row.images) ? row.images.filter(Boolean) : [];
+    const price = Number(row.price) || 0;
+    const originalPrice = Number(row.compare_at_price) || price;
+    const discountPercent =
+      originalPrice > price && originalPrice > 0
+        ? Math.round(((originalPrice - price) / originalPrice) * 100)
+        : 0;
+    const prodVariants = variantsByProduct.get(row.id) || [];
+    const prodSpecs = specsByProduct.get(row.id) || [];
+    const categoryId = String(row.category_id || 'electronics');
+
+    const prodMeta = metaByProduct.get(String(row.id));
+    const metaColors = parseJsonMaybe<any[]>(prodMeta?.colors);
+    const metaFeatures = parseJsonMaybe<string[]>(prodMeta?.features);
+    const metaTieredPricing = parseJsonMaybe<any>(prodMeta?.tiered_pricing);
+
+    const colors = Array.isArray(metaColors)
+      ? metaColors
+          .filter((c: any) => c && String(c.name || '').trim() !== '')
+          .map((c: any) => ({
+            name: String(c.name).trim(),
+            code: String(c.code || '#18181b'),
+            accent: String(c.accent || c.code || '#c5a869'),
+            imageIndex:
+              typeof c.imageIndex === 'number' && Number.isFinite(c.imageIndex)
+                ? Math.max(0, Math.min(c.imageIndex, Math.max(0, images.length - 1)))
+                : 0,
+          }))
+      : prodVariants.map((v: any, vIdx: number) => ({
+          name: String(v.name || v.name_fr || `خيار ${vIdx + 1}`),
+          code: String(v.color_hex || '#18181b'),
+          accent: String(v.color_hex || '#c5a869'),
+          imageIndex: Math.min(vIdx, Math.max(0, images.length - 1)),
+        }));
+
+    const specMap: Record<string, string> = {
+      brand: 'Qevorin',
+      model: String(row.title || ''),
+      movement: '',
+      caseMaterial: '',
+      strapMaterial: '',
+      dialColor: '',
+      caseDiameter: '',
+      caseThickness: '',
+      glass: '',
+      clasp: '',
+      waterResistance: '',
+      battery: '',
+      warranty: 'ضمان رسمي لمدة سنة كاملة',
+    };
+    const specFeatures: string[] = [];
+    for (const sp of prodSpecs) {
+      const k = String(sp.spec_key || '').trim();
+      const v = String(sp.spec_value || '').trim();
+      if (k && v) {
+        specFeatures.push(`${k}: ${v}`);
+      }
+      if (k.includes('بطارية') || k.toLowerCase().includes('battery')) specMap.battery = v;
+      else if (k.includes('شاشة') || k.toLowerCase().includes('screen') || k.toLowerCase().includes('display')) specMap.glass = v;
+      else if (k.includes('مادة') || k.includes('هيكل') || k.toLowerCase().includes('material')) specMap.caseMaterial = v;
+      else if (k.includes('مقاس') || k.includes('حجم')) specMap.caseDiameter = v;
+      else if (k.includes('ماء') || k.toLowerCase().includes('water')) specMap.waterResistance = v;
+    }
+
+    const features = Array.isArray(metaFeatures)
+      ? metaFeatures.map((f) => String(f || '').trim()).filter(Boolean)
+      : specFeatures;
+
+    return {
+      id: String(row.id),
+      sku: String(prodVariants[0]?.sku || row.slug || `QEV-${idx + 1}`),
+      name: String(row.title || 'منتج'),
+      subtitle: String(row.title_fr || row.category_name || ''),
+      category: categoryId,
+      categories: [categoryId],
+      price,
+      wholesalePrice:
+        prodMeta?.wholesale_price !== null && prodMeta?.wholesale_price !== undefined
+          ? Number(prodMeta.wholesale_price) || 0
+          : 0,
+      shippingCostPerOrder:
+        prodMeta?.shipping_cost_per_order !== null && prodMeta?.shipping_cost_per_order !== undefined
+          ? Number(prodMeta.shipping_cost_per_order) || 0
+          : 0,
+      originalPrice,
+      discountPercent,
+      rating: Number(row.rating) || 5,
+      reviewCount: Number(row.review_count) || 0,
+      stock:
+        prodMeta?.stock !== null && prodMeta?.stock !== undefined
+          ? Math.max(0, Math.floor(Number(prodMeta.stock) || 0))
+          : 25,
+      isNew: row.badge === 'new',
+      isSpecialOffer: row.badge === 'bestseller' || discountPercent > 0,
+      isPublished: row.is_published !== false,
+      colors,
+      images,
+      videos: videosByProduct.has(String(row.id))
+        ? (videosByProduct.get(String(row.id)) || []).map((v) => ({
+            ...v,
+            title: v.title || String(row.title || ''),
+            poster: v.poster || images[0] || '',
+          }))
+        : row.video_url
+          ? [{ title: String(row.title || ''), url: String(row.video_url), poster: images[0] || '' }]
+          : [],
+      specs: specMap as any,
+      boxContents: ['المنتج الأصلي في العلبة', 'دليل الاستخدام', 'بطاقة الضمان الرسمية'],
+      description: String(row.description || ''),
+      features,
+      ...(metaTieredPricing && typeof metaTieredPricing === 'object'
+        ? { tieredPricing: metaTieredPricing }
+        : {}),
+    };
+  });
+
+  const publishedProducts = mappedProducts.filter((p) => p.isPublished);
+  const mappedCategories: Category[] = [
+    {
+      id: 'all',
+      name: 'جميع المنتجات',
+      nameFr: 'Tous les produits',
+      slug: 'all',
+      count: publishedProducts.length,
+    },
+    ...catRes.rows.map((c: any) => {
+      const catId = String(c.id);
+      const count = publishedProducts.filter(
+        (p) => p.category === catId || (Array.isArray(p.categories) && p.categories.includes(catId))
+      ).length;
+      return {
+        id: catId,
+        name: String(c.name || catId),
+        nameFr: c.name_fr ? String(c.name_fr) : undefined,
+        slug: String(c.slug || catId),
+        icon: c.icon ? String(c.icon) : undefined,
+        description: c.description ? String(c.description) : undefined,
+        descriptionFr: c.description_fr ? String(c.description_fr) : undefined,
+        count,
+      };
+    }),
+  ];
+
+  return {
+    categories: mappedCategories,
+    products: mappedProducts,
+  };
+}
+
+// Initialize store_settings only if empty (no automatic watch/bracelet product seeding)
 async function seedDatabaseIfEmpty(): Promise<void> {
   if (seedPromise) {
     return seedPromise;
@@ -677,51 +912,38 @@ async function seedDatabaseIfEmpty(): Promise<void> {
       const [settingsCountRow] = await db
         .select({ count: sql<number>`count(*)::int` })
         .from(storeSettingsTable);
-      const [productsCountRow] = await db
-        .select({ count: sql<number>`count(*)::int` })
-        .from(productsTable);
 
-      if ((settingsCountRow?.count || 0) > 0 || (productsCountRow?.count || 0) > 0) {
-        await ensureMenBraceletsSeeded();
-        await ensureLacosteBraceletsSeeded();
-        await ensureWomenJewelrySeeded();
+      if ((settingsCountRow?.count || 0) > 0) {
         return;
       }
 
+      let s: any = {};
       const seedFilePath = resolveSeedFile();
-      if (!fs.existsSync(seedFilePath)) {
-        await db
-          .insert(storeSettingsTable)
-          .values({
-            id: 1,
-            storeName: 'Noblewatch',
-            orderSecurity: DEFAULT_ORDER_SECURITY,
-          })
-          .onConflictDoNothing();
-        return;
+      if (fs.existsSync(seedFilePath)) {
+        try {
+          const json = JSON.parse(fs.readFileSync(seedFilePath, 'utf-8'));
+          s = json.settings || {};
+        } catch {
+          // ignore
+        }
       }
 
-      const raw = fs.readFileSync(seedFilePath, 'utf-8');
-      const json = JSON.parse(raw);
-
-      // 1. Settings
-      const s = json.settings || {};
       await db
         .insert(storeSettingsTable)
         .values({
           id: 1,
-          storeName: s.storeName || 'Noblewatch',
-          tagline: s.tagline || '',
-          announcementText: s.announcementText || '',
-          currency: s.currency || 'د.م.',
+          storeName: 'Qevorin',
+          tagline: s.tagline || 'متجر إكسسوارات السيارات ومستلزمات المنزل والإلكترونيات',
+          announcementText: s.announcementText || 'توصيل مجاني لجميع أنحاء المغرب 🇲🇦 والدفع عند الاستلام',
+          currency: s.currency || 'MAD',
           whatsappNumber: s.whatsappNumber || '',
           contactPhone: s.contactPhone || '',
-          contactEmail: s.contactEmail || '',
-          city: s.city || 'الدار البيضاء',
+          contactEmail: s.contactEmail || 'contact@qevorin.ma',
+          city: s.city || 'الدار البيضاء، المغرب',
           heroTitle: s.heroTitle || '',
           heroSubtitle: s.heroSubtitle || '',
           heroBadge: s.heroBadge || '',
-          heroImage: s.heroImage || '/assets/watches_and_accessories_hero.jpg',
+          heroImage: s.heroImage || '/assets/qevorin_hero.jpg',
           heroCtaText: s.heroCtaText || 'اكتشف المجموعة الآن',
           heroSecondaryText: s.heroSecondaryText || 'تواصل عبر واتساب',
           freeShippingThreshold: Number(s.freeShippingThreshold) || 0,
@@ -733,151 +955,9 @@ async function seedDatabaseIfEmpty(): Promise<void> {
           policies: s.policies || {},
         })
         .onConflictDoNothing();
-
-      // 2. Categories
-      if (Array.isArray(json.categories) && json.categories.length > 0) {
-        await db
-          .insert(categoriesTable)
-          .values(
-            json.categories.map((c: any, idx: number) => ({
-              id: String(c.id),
-              name: String(c.name || ''),
-              slug: String(c.slug || c.id),
-              count: Number(c.count) || 0,
-              sortOrder: idx,
-            }))
-          )
-          .onConflictDoNothing();
-      }
-
-      // 3. Products
-      if (Array.isArray(json.products) && json.products.length > 0) {
-        await db
-          .insert(productsTable)
-          .values(
-            json.products.map((p: any, idx: number) => ({
-              id: String(p.id),
-              sku: String(p.sku || `NW-${idx + 1}`),
-              name: String(p.name || 'ساعة يد'),
-              subtitle: String(p.subtitle || ''),
-              category: String(p.category || 'luxury'),
-              categories: Array.isArray(p.categories) ? p.categories : [p.category || 'luxury'],
-              price: Number(p.price) || 0,
-              wholesalePrice: Number(p.wholesalePrice) || 0,
-              shippingCostPerOrder: Number(p.shippingCostPerOrder) || 0,
-              originalPrice: Number(p.originalPrice) || Number(p.price) || 0,
-              discountPercent: Number(p.discountPercent) || 0,
-              rating: Number(p.rating) || 5,
-              reviewCount: Number(p.reviewCount) || 0,
-              stock: Number(p.stock) ?? 10,
-              isNew: Boolean(p.isNew),
-              isSpecialOffer: Boolean(p.isSpecialOffer),
-              isPublished: p.isPublished !== undefined ? Boolean(p.isPublished) : true,
-              colors: Array.isArray(p.colors) ? p.colors : [],
-              images: Array.isArray(p.images) ? p.images : [],
-              videos: Array.isArray(p.videos) ? p.videos : [],
-              specs: p.specs || {},
-              boxContents: Array.isArray(p.boxContents) ? p.boxContents : [],
-              description: String(p.description || ''),
-              features: Array.isArray(p.features) ? p.features : [],
-              tieredPricing: p.tieredPricing || null,
-              sortOrder: idx,
-            }))
-          )
-          .onConflictDoNothing();
-      }
-
-      // 4. Orders & Deleted Orders
-      if (Array.isArray(json.deletedOrderIds) && json.deletedOrderIds.length > 0) {
-        await db
-          .insert(deletedOrdersTable)
-          .values(json.deletedOrderIds.map((id: any) => ({ id: String(id) })))
-          .onConflictDoNothing();
-      }
-
-      if (Array.isArray(json.orders) && json.orders.length > 0) {
-        await db
-          .insert(ordersTable)
-          .values(
-            json.orders.map((o: any) => ({
-              id: String(o.id),
-              orderNumber: String(o.orderNumber),
-              date: String(o.date || new Date().toISOString()),
-              customerName: String(o.customerName || ''),
-              phone: String(o.phone || ''),
-              city: String(o.city || ''),
-              address: String(o.address || ''),
-              notes: String(o.notes || ''),
-              items: Array.isArray(o.items) ? o.items : [],
-              subtotal: Number(o.subtotal) || 0,
-              shippingFee: Number(o.shippingFee) || 0,
-              totalAmount: Number(o.totalAmount) || 0,
-              paymentMethod: String(o.paymentMethod || 'COD (الدفع عند الاستلام)'),
-              status: String(o.status || 'جديد'),
-              adminNotes: String(o.adminNotes || ''),
-              history: Array.isArray(o.history) ? o.history : [],
-              whatsappSent: Boolean(o.whatsappSent),
-              whatsappSentDate: o.whatsappSentDate || null,
-              confirmedAt: o.confirmedAt || null,
-              customerAction: String(o.customerAction || 'pending'),
-              clientIp: o.clientIp || null,
-            }))
-          )
-          .onConflictDoNothing();
-      }
-
-      // 5. Reviews (batched for speed)
-      if (Array.isArray(json.reviews) && json.reviews.length > 0) {
-        const chunkSize = 100;
-        for (let i = 0; i < json.reviews.length; i += chunkSize) {
-          const chunk = json.reviews.slice(i, i + chunkSize);
-          await db
-            .insert(reviewsTable)
-            .values(
-              chunk.map((r: any) => ({
-                id: String(r.id),
-                productId: String(r.productId),
-                author: String(r.author || ''),
-                city: String(r.city || 'المغرب'),
-                rating: Number(r.rating) || 5,
-                date: String(r.date || new Date().toISOString().split('T')[0]),
-                comment: String(r.comment || ''),
-                isVerified: r.isVerified !== undefined ? Boolean(r.isVerified) : true,
-                isApproved: r.isApproved !== undefined ? Boolean(r.isApproved) : true,
-                customerPhoto: r.customerPhoto || null,
-              }))
-            )
-            .onConflictDoNothing();
-        }
-      }
-
-      // 6. Security Logs
-      if (Array.isArray(json.securityLogs) && json.securityLogs.length > 0) {
-        await db
-          .insert(securityLogsTable)
-          .values(
-            json.securityLogs.slice(0, 150).map((l: any) => ({
-              id: String(l.id),
-              time: String(l.time || new Date().toISOString()),
-              reasonType: String(l.reasonType || 'bot'),
-              reasonMessage: String(l.reasonMessage || ''),
-              customerName: l.customerName || null,
-              phone: l.phone || null,
-              city: l.city || null,
-              ip: l.ip || null,
-            }))
-          )
-          .onConflictDoNothing();
-      }
-
-      await ensureMenBraceletsSeeded();
-      await ensureLacosteBraceletsSeeded();
-      await ensureWomenJewelrySeeded();
-
-      console.log('✅ Initialized PostgreSQL database from existing store snapshot.');
     } catch (error) {
       seedPromise = null;
-      console.error('Database seed failed:', error);
+      console.error('Database settings init failed:', error);
       throw new Error('Failed to initialize store database.', { cause: error });
     }
   })();
@@ -886,11 +966,22 @@ async function seedDatabaseIfEmpty(): Promise<void> {
 }
 
 export async function getStoreSnapshot(): Promise<StoreDatabaseSnapshot> {
-  if (!IS_SERVERLESS && cachedSnapshot) {
+  if (!isDatabaseAvailable()) {
+    return buildMemorySnapshotFromSeed();
+  }
+  const usePublicCatalog = await hasPublicCatalogTables();
+  if (
+    !IS_SERVERLESS &&
+    cachedSnapshot &&
+    (!usePublicCatalog || Date.now() - cachedSnapshotAt < PUBLIC_CATALOG_CACHE_TTL_MS)
+  ) {
     return cachedSnapshot;
   }
   try {
     await seedDatabaseIfEmpty();
+    if (!isDatabaseAvailable()) {
+      return buildMemorySnapshotFromSeed();
+    }
 
     const [
       settingsRows,
@@ -900,14 +991,20 @@ export async function getStoreSnapshot(): Promise<StoreDatabaseSnapshot> {
       reviewRows,
       deletedRows,
       secRows,
+      publicCatalog,
     ] = await Promise.all([
       db.select().from(storeSettingsTable).where(eq(storeSettingsTable.id, 1)),
-      db.select().from(categoriesTable).orderBy(asc(categoriesTable.sortOrder)),
-      db.select().from(productsTable).orderBy(asc(productsTable.sortOrder), desc(productsTable.createdAt)),
+      usePublicCatalog
+        ? Promise.resolve([])
+        : db.select().from(categoriesTable).orderBy(asc(categoriesTable.sortOrder)),
+      usePublicCatalog
+        ? Promise.resolve([])
+        : db.select().from(productsTable).orderBy(asc(productsTable.sortOrder), desc(productsTable.createdAt)),
       db.select().from(ordersTable).orderBy(desc(ordersTable.date)),
       db.select().from(reviewsTable).orderBy(desc(reviewsTable.createdAt)),
       db.select().from(deletedOrdersTable),
       db.select().from(securityLogsTable).orderBy(desc(securityLogsTable.time)).limit(150),
+      usePublicCatalog ? fetchPublicCatalogFromDb() : Promise.resolve(null),
     ]);
 
     const deletedSet = new Set(deletedRows.map((d) => d.id));
@@ -915,29 +1012,34 @@ export async function getStoreSnapshot(): Promise<StoreDatabaseSnapshot> {
       .filter((o) => !deletedSet.has(o.id) && !deletedSet.has(o.orderNumber))
       .map(mapOrderRow);
 
-    const mappedProducts = productRows.map(mapProductRow);
-    const mappedCategories = categoryRows.map((c) => {
-      if (c.id === 'all' || c.slug === 'all') {
-        return {
-          id: c.id,
-          name: c.name,
-          slug: c.slug,
-          count: mappedProducts.filter((p) => p.isPublished).length,
-        };
-      }
-      const computedCount = mappedProducts.filter(
-        (p) =>
-          p.isPublished &&
-          (p.category === c.id ||
-            (Array.isArray(p.categories) && p.categories.includes(c.id)))
-      ).length;
-      return {
-        id: c.id,
-        name: c.name,
-        slug: c.slug,
-        count: computedCount,
-      };
-    });
+    const mappedProducts = publicCatalog
+      ? publicCatalog.products
+      : productRows.map(mapProductRow);
+
+    const mappedCategories = publicCatalog
+      ? publicCatalog.categories
+      : categoryRows.map((c) => {
+          if (c.id === 'all' || c.slug === 'all') {
+            return {
+              id: c.id,
+              name: c.name,
+              slug: c.slug,
+              count: mappedProducts.filter((p) => p.isPublished).length,
+            };
+          }
+          const computedCount = mappedProducts.filter(
+            (p) =>
+              p.isPublished &&
+              (p.category === c.id ||
+                (Array.isArray(p.categories) && p.categories.includes(c.id)))
+          ).length;
+          return {
+            id: c.id,
+            name: c.name,
+            slug: c.slug,
+            count: computedCount,
+          };
+        });
 
     const snapshot: StoreDatabaseSnapshot = {
       settings: buildSettingsObject(settingsRows[0]),
@@ -960,16 +1062,22 @@ export async function getStoreSnapshot(): Promise<StoreDatabaseSnapshot> {
 
     if (!IS_SERVERLESS) {
       cachedSnapshot = snapshot;
+      cachedSnapshotAt = Date.now();
     }
 
     return snapshot;
   } catch (error) {
-    console.error('Database query failed in getStoreSnapshot:', error);
-    throw new Error('Failed to load store data from database.', { cause: error });
+    markDatabaseUnavailable(error);
+    return buildMemorySnapshotFromSeed();
   }
 }
 
 export async function insertSecurityLogDb(entry: SecurityBlockLog): Promise<void> {
+  if (!isDatabaseAvailable()) {
+    const snap = buildMemorySnapshotFromSeed();
+    snap.securityLogs = [entry, ...(snap.securityLogs || [])].slice(0, 150);
+    return;
+  }
   try {
     await db.insert(securityLogsTable).values({
       id: entry.id,
@@ -990,14 +1098,20 @@ export async function insertSecurityLogDb(entry: SecurityBlockLog): Promise<void
 }
 
 export async function clearSecurityLogsDb(): Promise<void> {
+  if (!isDatabaseAvailable()) {
+    const snap = buildMemorySnapshotFromSeed();
+    snap.securityLogs = [];
+    return;
+  }
   try {
     await db.delete(securityLogsTable);
     if (cachedSnapshot) {
       cachedSnapshot.securityLogs = [];
     }
   } catch (error) {
-    console.error('Failed to clear security logs:', error);
-    throw new Error('Failed to clear security logs.', { cause: error });
+    markDatabaseUnavailable(error);
+    const snap = buildMemorySnapshotFromSeed();
+    snap.securityLogs = [];
   }
 }
 
@@ -1005,6 +1119,26 @@ export async function createOrderDb(
   newOrder: Order & { clientIp?: string },
   stockUpdates: Array<{ id: string; stock: number }>
 ): Promise<Order> {
+  const applyMemory = () => {
+    const snap = buildMemorySnapshotFromSeed();
+    const normalizedOrder = {
+      ...newOrder,
+      city: normalizeMoroccanCityName(newOrder.city),
+    };
+    snap.orders = [normalizedOrder, ...(snap.orders || []).filter((o) => o.id !== newOrder.id)];
+    if (stockUpdates.length > 0) {
+      const stockMap = new Map(stockUpdates.map((u) => [u.id, u.stock]));
+      snap.products = snap.products.map((p) =>
+        stockMap.has(p.id) ? { ...p, stock: stockMap.get(p.id)! } : p
+      );
+    }
+    bumpStoreCacheVersion();
+    return newOrder;
+  };
+
+  if (!isDatabaseAvailable()) {
+    return applyMemory();
+  }
   try {
     await db.insert(ordersTable).values({
       id: newOrder.id,
@@ -1060,12 +1194,27 @@ export async function createOrderDb(
     bumpStoreCacheVersion();
     return newOrder;
   } catch (error) {
-    console.error('Database query failed in createOrderDb:', error);
-    throw new Error('Failed to save order in database.', { cause: error });
+    markDatabaseUnavailable(error);
+    return applyMemory();
   }
 }
 
 export async function updateOrderDb(order: Order & { clientIp?: string }): Promise<Order> {
+  const applyMemory = () => {
+    const snap = buildMemorySnapshotFromSeed();
+    const normalizedOrder = {
+      ...order,
+      city: normalizeMoroccanCityName(order.city),
+    };
+    snap.orders = (snap.orders || []).map((o) =>
+      o.id === order.id ? normalizedOrder : o
+    );
+    bumpStoreCacheVersion();
+    return order;
+  };
+  if (!isDatabaseAvailable()) {
+    return applyMemory();
+  }
   try {
     await db
       .update(ordersTable)
@@ -1101,19 +1250,33 @@ export async function updateOrderDb(order: Order & { clientIp?: string }): Promi
     bumpStoreCacheVersion();
     return order;
   } catch (error) {
-    console.error('Database query failed in updateOrderDb:', error);
-    throw new Error('Failed to update order in database.', { cause: error });
+    markDatabaseUnavailable(error);
+    return applyMemory();
   }
 }
 
 export async function deleteOrderDb(idOrNumber: string, matchedOrder?: Order): Promise<void> {
+  const idsToBlacklist = [idOrNumber];
+  if (matchedOrder?.id && !idsToBlacklist.includes(matchedOrder.id)) idsToBlacklist.push(matchedOrder.id);
+  if (matchedOrder?.orderNumber && !idsToBlacklist.includes(matchedOrder.orderNumber)) {
+    idsToBlacklist.push(matchedOrder.orderNumber);
+  }
+  const applyMemory = () => {
+    const snap = buildMemorySnapshotFromSeed();
+    const delSet = new Set(idsToBlacklist);
+    snap.deletedOrderIds = Array.from(
+      new Set([...(snap.deletedOrderIds || []), ...idsToBlacklist])
+    );
+    snap.orders = (snap.orders || []).filter(
+      (o) => !delSet.has(o.id) && !delSet.has(o.orderNumber)
+    );
+    bumpStoreCacheVersion();
+  };
+  if (!isDatabaseAvailable()) {
+    applyMemory();
+    return;
+  }
   try {
-    const idsToBlacklist = [idOrNumber];
-    if (matchedOrder?.id && !idsToBlacklist.includes(matchedOrder.id)) idsToBlacklist.push(matchedOrder.id);
-    if (matchedOrder?.orderNumber && !idsToBlacklist.includes(matchedOrder.orderNumber)) {
-      idsToBlacklist.push(matchedOrder.orderNumber);
-    }
-
     await db
       .insert(deletedOrdersTable)
       .values(idsToBlacklist.map((id) => ({ id })))
@@ -1139,18 +1302,30 @@ export async function deleteOrderDb(idOrNumber: string, matchedOrder?: Order): P
     }
     bumpStoreCacheVersion();
   } catch (error) {
-    console.error('Database query failed in deleteOrderDb:', error);
-    throw new Error('Failed to delete order from database.', { cause: error });
+    markDatabaseUnavailable(error);
+    applyMemory();
   }
 }
 
 export async function clearAllOrdersDb(existingOrders: Order[]): Promise<void> {
+  const idsToBlacklist: string[] = [];
+  for (const o of existingOrders) {
+    if (o.id) idsToBlacklist.push(o.id);
+    if (o.orderNumber) idsToBlacklist.push(o.orderNumber);
+  }
+  const applyMemory = () => {
+    const snap = buildMemorySnapshotFromSeed();
+    snap.deletedOrderIds = Array.from(
+      new Set([...(snap.deletedOrderIds || []), ...idsToBlacklist])
+    );
+    snap.orders = [];
+    bumpStoreCacheVersion();
+  };
+  if (!isDatabaseAvailable()) {
+    applyMemory();
+    return;
+  }
   try {
-    const idsToBlacklist: string[] = [];
-    for (const o of existingOrders) {
-      if (o.id) idsToBlacklist.push(o.id);
-      if (o.orderNumber) idsToBlacklist.push(o.orderNumber);
-    }
     if (idsToBlacklist.length > 0) {
       await db
         .insert(deletedOrdersTable)
@@ -1166,13 +1341,93 @@ export async function clearAllOrdersDb(existingOrders: Order[]): Promise<void> {
     }
     bumpStoreCacheVersion();
   } catch (error) {
-    console.error('Database query failed in clearAllOrdersDb:', error);
-    throw new Error('Failed to clear orders from database.', { cause: error });
+    markDatabaseUnavailable(error);
+    applyMemory();
   }
 }
 
 export async function createProductDb(product: Product): Promise<Product> {
+  const applyMemory = () => {
+    const snap = buildMemorySnapshotFromSeed();
+    snap.products = [
+      product,
+      ...(snap.products || []).filter((p) => p.id !== product.id),
+    ];
+    recalculateSnapshotCategoryCounts(snap);
+    bumpStoreCacheVersion();
+    return product;
+  };
+  if (!isDatabaseAvailable()) {
+    return applyMemory();
+  }
   try {
+    if (await hasPublicCatalogTables()) {
+      const pool = createPool();
+      if (pool) {
+        const slug = String(product.sku || product.id)
+          .toLowerCase()
+          .replace(/[^a-z0-9-]+/g, '-')
+          .replace(/^-+|-+$/g, '') || product.id;
+        const catRes = await pool.query(
+          'SELECT name, name_fr FROM public.categories WHERE id = $1 LIMIT 1',
+          [product.category]
+        );
+        const catRow = catRes.rows[0];
+        await pool.query(
+          `INSERT INTO public.products (
+            id, title, title_fr, slug, description, description_fr,
+            category_id, category_name, category_name_fr,
+            price, compare_at_price, images, video_url, badge, rating, review_count, is_published
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+          ON CONFLICT (id) DO UPDATE SET
+            title = EXCLUDED.title,
+            title_fr = EXCLUDED.title_fr,
+            description = EXCLUDED.description,
+            category_id = EXCLUDED.category_id,
+            category_name = EXCLUDED.category_name,
+            category_name_fr = EXCLUDED.category_name_fr,
+            price = EXCLUDED.price,
+            compare_at_price = EXCLUDED.compare_at_price,
+            images = EXCLUDED.images,
+            video_url = EXCLUDED.video_url,
+            badge = EXCLUDED.badge,
+            is_published = EXCLUDED.is_published,
+            updated_at = now()`,
+          [
+            product.id,
+            product.name,
+            product.subtitle || product.name,
+            slug,
+            product.description || '',
+            product.description || '',
+            product.category,
+            catRow?.name || product.category,
+            catRow?.name_fr || product.category,
+            Number(product.price) || 0,
+            Number(product.originalPrice) || Number(product.price) || 0,
+            Array.isArray(product.images) ? product.images : [],
+            product.videos?.[0]?.url || null,
+            product.isNew ? 'new' : product.isSpecialOffer ? 'bestseller' : null,
+            Number(product.rating) || 5,
+            Number(product.reviewCount) || 0,
+            product.isPublished !== false,
+          ]
+        );
+        await ensureProductVideosTable(pool);
+        await pool.query(
+          `INSERT INTO qevorin.product_videos (product_id, videos, updated_at)
+           VALUES ($1, $2::jsonb, now())
+           ON CONFLICT (product_id) DO UPDATE SET
+             videos = EXCLUDED.videos,
+             updated_at = now()`,
+          [product.id, JSON.stringify(Array.isArray(product.videos) ? product.videos : [])]
+        );
+        await saveProductMeta(pool, product);
+        invalidateStoreCache();
+        return product;
+      }
+    }
+
     await db.insert(productsTable).values({
       id: product.id,
       sku: product.sku,
@@ -1211,13 +1466,84 @@ export async function createProductDb(product: Product): Promise<Product> {
     bumpStoreCacheVersion();
     return product;
   } catch (error) {
-    console.error('Database query failed in createProductDb:', error);
-    throw new Error('Failed to create product in database.', { cause: error });
+    markDatabaseUnavailable(error);
+    return applyMemory();
   }
 }
 
 export async function updateProductDb(product: Product): Promise<Product> {
+  const applyMemory = () => {
+    const snap = buildMemorySnapshotFromSeed();
+    snap.products = (snap.products || []).map((p) =>
+      p.id === product.id ? product : p
+    );
+    recalculateSnapshotCategoryCounts(snap);
+    bumpStoreCacheVersion();
+    return product;
+  };
+  if (!isDatabaseAvailable()) {
+    return applyMemory();
+  }
   try {
+    if (await hasPublicCatalogTables()) {
+      const pool = createPool();
+      if (pool) {
+        const catRes = await pool.query(
+          'SELECT name, name_fr FROM public.categories WHERE id = $1 LIMIT 1',
+          [product.category]
+        );
+        const catRow = catRes.rows[0];
+        await pool.query(
+          `UPDATE public.products SET
+            title = $2,
+            title_fr = $3,
+            description = $4,
+            category_id = $5,
+            category_name = $6,
+            category_name_fr = $7,
+            price = $8,
+            compare_at_price = $9,
+            images = $10,
+            video_url = $11,
+            badge = $12,
+            rating = $13,
+            review_count = $14,
+            is_published = $15,
+            updated_at = now()
+          WHERE id = $1`,
+          [
+            product.id,
+            product.name,
+            product.subtitle || product.name,
+            product.description || '',
+            product.category,
+            catRow?.name || product.category,
+            catRow?.name_fr || product.category,
+            Number(product.price) || 0,
+            Number(product.originalPrice) || Number(product.price) || 0,
+            Array.isArray(product.images) ? product.images : [],
+            product.videos?.[0]?.url || null,
+            product.isNew ? 'new' : product.isSpecialOffer ? 'bestseller' : null,
+            Number(product.rating) || 5,
+            Number(product.reviewCount) || 0,
+            product.isPublished !== false,
+          ]
+        );
+        await ensureProductVideosTable(pool);
+        await pool.query(
+          `INSERT INTO qevorin.product_videos (product_id, videos, updated_at)
+           VALUES ($1, $2::jsonb, now())
+           ON CONFLICT (product_id) DO UPDATE SET
+             videos = EXCLUDED.videos,
+             updated_at = now()`,
+          [product.id, JSON.stringify(Array.isArray(product.videos) ? product.videos : [])]
+        );
+        await saveProductMeta(pool, product);
+        invalidateStoreCache();
+        return product;
+      }
+    }
+
     await db
       .update(productsTable)
       .set({
@@ -1257,13 +1583,32 @@ export async function updateProductDb(product: Product): Promise<Product> {
     bumpStoreCacheVersion();
     return product;
   } catch (error) {
-    console.error('Database query failed in updateProductDb:', error);
-    throw new Error('Failed to update product in database.', { cause: error });
+    markDatabaseUnavailable(error);
+    return applyMemory();
   }
 }
 
 export async function deleteProductDb(id: string): Promise<boolean> {
+  const applyMemory = () => {
+    const snap = buildMemorySnapshotFromSeed();
+    const before = snap.products.length;
+    snap.products = (snap.products || []).filter((p) => p.id !== id);
+    recalculateSnapshotCategoryCounts(snap);
+    bumpStoreCacheVersion();
+    return snap.products.length < before;
+  };
+  if (!isDatabaseAvailable()) {
+    return applyMemory();
+  }
   try {
+    if (await hasPublicCatalogTables()) {
+      const pool = createPool();
+      if (pool) {
+        const res = await pool.query('DELETE FROM public.products WHERE id = $1 RETURNING id', [id]);
+        invalidateStoreCache();
+        return res.rows.length > 0;
+      }
+    }
     const res = await db.delete(productsTable).where(eq(productsTable.id, id)).returning();
     if (cachedSnapshot) {
       cachedSnapshot.products = (cachedSnapshot.products || []).filter((p) => p.id !== id);
@@ -1272,8 +1617,8 @@ export async function deleteProductDb(id: string): Promise<boolean> {
     bumpStoreCacheVersion();
     return res.length > 0;
   } catch (error) {
-    console.error('Database query failed in deleteProductDb:', error);
-    throw new Error('Failed to delete product from database.', { cause: error });
+    markDatabaseUnavailable(error);
+    return applyMemory();
   }
 }
 
@@ -1281,6 +1626,30 @@ export async function createReviewDb(
   review: Review,
   productRatingUpdate?: { productId: string; rating: number; reviewCount: number }
 ): Promise<Review> {
+  const applyMemory = () => {
+    const snap = buildMemorySnapshotFromSeed();
+    const normalizedReview = {
+      ...review,
+      city: normalizeMoroccanCityName(review.city || 'المغرب'),
+    };
+    snap.reviews = [normalizedReview, ...(snap.reviews || [])];
+    if (productRatingUpdate) {
+      snap.products = (snap.products || []).map((p) =>
+        p.id === productRatingUpdate.productId
+          ? {
+              ...p,
+              rating: productRatingUpdate.rating,
+              reviewCount: productRatingUpdate.reviewCount,
+            }
+          : p
+      );
+    }
+    bumpStoreCacheVersion();
+    return review;
+  };
+  if (!isDatabaseAvailable()) {
+    return applyMemory();
+  }
   try {
     await db.insert(reviewsTable).values({
       id: review.id,
@@ -1326,12 +1695,28 @@ export async function createReviewDb(
     bumpStoreCacheVersion();
     return review;
   } catch (error) {
-    console.error('Database query failed in createReviewDb:', error);
-    throw new Error('Failed to save review in database.', { cause: error });
+    markDatabaseUnavailable(error);
+    return applyMemory();
   }
 }
 
 export async function updateReviewApprovalDb(id: string, isApproved: boolean): Promise<Review | null> {
+  const applyMemory = () => {
+    const snap = buildMemorySnapshotFromSeed();
+    let found: Review | null = null;
+    snap.reviews = (snap.reviews || []).map((r) => {
+      if (r.id === id) {
+        found = { ...r, isApproved };
+        return found;
+      }
+      return r;
+    });
+    bumpStoreCacheVersion();
+    return found;
+  };
+  if (!isDatabaseAvailable()) {
+    return applyMemory();
+  }
   try {
     const updated = await db
       .update(reviewsTable)
@@ -1347,12 +1732,21 @@ export async function updateReviewApprovalDb(id: string, isApproved: boolean): P
     bumpStoreCacheVersion();
     return mapped;
   } catch (error) {
-    console.error('Database query failed in updateReviewApprovalDb:', error);
-    throw new Error('Failed to update review in database.', { cause: error });
+    markDatabaseUnavailable(error);
+    return applyMemory();
   }
 }
 
 export async function deleteReviewDb(id: string): Promise<void> {
+  const applyMemory = () => {
+    const snap = buildMemorySnapshotFromSeed();
+    snap.reviews = (snap.reviews || []).filter((r) => r.id !== id);
+    bumpStoreCacheVersion();
+  };
+  if (!isDatabaseAvailable()) {
+    applyMemory();
+    return;
+  }
   try {
     await db.delete(reviewsTable).where(eq(reviewsTable.id, id));
     if (cachedSnapshot) {
@@ -1360,30 +1754,47 @@ export async function deleteReviewDb(id: string): Promise<void> {
     }
     bumpStoreCacheVersion();
   } catch (error) {
-    console.error('Database query failed in deleteReviewDb:', error);
-    throw new Error('Failed to delete review from database.', { cause: error });
+    markDatabaseUnavailable(error);
+    applyMemory();
   }
 }
 
 export async function updateSettingsDb(merged: StoreSettings & { adminPasswordHash?: string }): Promise<void> {
-  try {
-    const persistedPromoCodes = Array.isArray(merged.promoCodes)
-      ? merged.promoCodes
-      : Array.isArray(merged.orderSecurity?.promoCodes)
-      ? merged.orderSecurity.promoCodes
-      : DEFAULT_PROMO_CODES;
-    const persistedOrderSecurity: OrderSecuritySettings = {
-      ...DEFAULT_ORDER_SECURITY,
-      ...(merged.orderSecurity || {}),
+  const persistedPromoCodes = Array.isArray(merged.promoCodes)
+    ? merged.promoCodes
+    : Array.isArray(merged.orderSecurity?.promoCodes)
+    ? merged.orderSecurity.promoCodes
+    : DEFAULT_PROMO_CODES;
+  const persistedOrderSecurity: OrderSecuritySettings = {
+    ...DEFAULT_ORDER_SECURITY,
+    ...(merged.orderSecurity || {}),
+    promoCodes: persistedPromoCodes,
+  };
+  const persistedTrackingPixels: TrackingPixelsSettings = {
+    ...DEFAULT_TRACKING_PIXELS,
+    ...(merged.trackingPixels || {}),
+  };
+  const persistedSocialLinks = merged.socialLinks || {};
+
+  const applyMemory = () => {
+    const snap = buildMemorySnapshotFromSeed();
+    snap.settings = {
+      ...snap.settings,
+      ...merged,
+      socialLinks: persistedSocialLinks,
+      orderSecurity: persistedOrderSecurity,
       promoCodes: persistedPromoCodes,
+      trackingPixels: persistedTrackingPixels,
     };
+    bumpStoreCacheVersion();
+  };
 
-    const persistedTrackingPixels: TrackingPixelsSettings = {
-      ...DEFAULT_TRACKING_PIXELS,
-      ...(merged.trackingPixels || {}),
-    };
-    const persistedSocialLinks = merged.socialLinks || {};
+  if (!isDatabaseAvailable()) {
+    applyMemory();
+    return;
+  }
 
+  try {
     await db
       .insert(storeSettingsTable)
       .values({
@@ -1462,8 +1873,8 @@ export async function updateSettingsDb(merged: StoreSettings & { adminPasswordHa
     }
     bumpStoreCacheVersion();
   } catch (error) {
-    console.error('Database query failed in updateSettingsDb:', error);
-    throw new Error('Failed to update settings in database.', { cause: error });
+    markDatabaseUnavailable(error);
+    applyMemory();
   }
 }
 
@@ -1473,6 +1884,29 @@ export async function syncStoreDataDb(payload: {
   settings?: StoreSettings & { adminPasswordHash?: string };
   orders?: Array<Order & { clientIp?: string }>;
 }): Promise<void> {
+  const applyMemory = () => {
+    const snap = buildMemorySnapshotFromSeed();
+    if (Array.isArray(payload.products) && payload.products.length > 0) {
+      snap.products = payload.products;
+    }
+    if (Array.isArray(payload.categories) && payload.categories.length > 0) {
+      snap.categories = payload.categories;
+    }
+    if (payload.settings) {
+      snap.settings = { ...snap.settings, ...payload.settings };
+    }
+    if (Array.isArray(payload.orders)) {
+      snap.orders = payload.orders;
+    }
+    recalculateSnapshotCategoryCounts(snap);
+    bumpStoreCacheVersion();
+  };
+
+  if (!isDatabaseAvailable()) {
+    applyMemory();
+    return;
+  }
+
   try {
     if (Array.isArray(payload.products) && payload.products.length > 0) {
       for (let idx = 0; idx < payload.products.length; idx++) {
@@ -1618,8 +2052,8 @@ export async function syncStoreDataDb(payload: {
 
     bumpStoreCacheVersion();
   } catch (error) {
-    console.error('Database query failed in syncStoreDataDb:', error);
-    throw new Error('Failed to synchronize store data with database.', { cause: error });
+    markDatabaseUnavailable(error);
+    applyMemory();
   }
 }
 
@@ -1630,24 +2064,45 @@ export async function saveMediaAssetDb(asset: {
   mimeType: string;
   buffer: Buffer;
 }): Promise<void> {
-  await ensureDatabaseSchema();
-  const dataBase64 = asset.buffer.toString('base64');
-  await db
-    .insert(mediaAssetsTable)
-    .values({
+  if (!isDatabaseAvailable()) {
+    memoryMediaAssets.set(asset.filename, {
       filename: asset.filename,
       mimeType: asset.mimeType,
-      dataBase64,
+      buffer: asset.buffer,
       size: asset.buffer.length,
-    })
-    .onConflictDoUpdate({
-      target: mediaAssetsTable.filename,
-      set: {
+      createdAt: new Date(),
+    });
+    return;
+  }
+  try {
+    await ensureDatabaseSchema();
+    const dataBase64 = asset.buffer.toString('base64');
+    await db
+      .insert(mediaAssetsTable)
+      .values({
+        filename: asset.filename,
         mimeType: asset.mimeType,
         dataBase64,
         size: asset.buffer.length,
-      },
+      })
+      .onConflictDoUpdate({
+        target: mediaAssetsTable.filename,
+        set: {
+          mimeType: asset.mimeType,
+          dataBase64,
+          size: asset.buffer.length,
+        },
+      });
+  } catch (error) {
+    markDatabaseUnavailable(error);
+    memoryMediaAssets.set(asset.filename, {
+      filename: asset.filename,
+      mimeType: asset.mimeType,
+      buffer: asset.buffer,
+      size: asset.buffer.length,
+      createdAt: new Date(),
     });
+  }
 }
 
 export async function getMediaAssetDb(filename: string): Promise<{
@@ -1656,49 +2111,89 @@ export async function getMediaAssetDb(filename: string): Promise<{
   buffer: Buffer;
   size: number;
 } | null> {
-  await ensureDatabaseSchema();
-  const rows = await db
-    .select()
-    .from(mediaAssetsTable)
-    .where(eq(mediaAssetsTable.filename, filename))
-    .limit(1);
-  if (!rows[0]) return null;
-  return {
-    filename: rows[0].filename,
-    mimeType: rows[0].mimeType,
-    buffer: Buffer.from(rows[0].dataBase64, 'base64'),
-    size: rows[0].size,
-  };
+  if (!isDatabaseAvailable()) {
+    const found = memoryMediaAssets.get(filename);
+    return found
+      ? { filename: found.filename, mimeType: found.mimeType, buffer: found.buffer, size: found.size }
+      : null;
+  }
+  try {
+    await ensureDatabaseSchema();
+    const rows = await db
+      .select()
+      .from(mediaAssetsTable)
+      .where(eq(mediaAssetsTable.filename, filename))
+      .limit(1);
+    if (!rows[0]) return null;
+    return {
+      filename: rows[0].filename,
+      mimeType: rows[0].mimeType,
+      buffer: Buffer.from(rows[0].dataBase64, 'base64'),
+      size: rows[0].size,
+    };
+  } catch (error) {
+    markDatabaseUnavailable(error);
+    const found = memoryMediaAssets.get(filename);
+    return found
+      ? { filename: found.filename, mimeType: found.mimeType, buffer: found.buffer, size: found.size }
+      : null;
+  }
 }
 
 export async function listMediaAssetsDb(): Promise<
   Array<{ name: string; url: string; size: number; createdAt: Date | null }>
 > {
-  await ensureDatabaseSchema();
-  const rows = await db
-    .select({
-      filename: mediaAssetsTable.filename,
-      size: mediaAssetsTable.size,
-      createdAt: mediaAssetsTable.createdAt,
-    })
-    .from(mediaAssetsTable)
-    .orderBy(desc(mediaAssetsTable.createdAt));
+  if (!isDatabaseAvailable()) {
+    return Array.from(memoryMediaAssets.values()).map((r) => ({
+      name: r.filename,
+      url: `/uploads/${r.filename}`,
+      size: r.size,
+      createdAt: r.createdAt,
+    }));
+  }
+  try {
+    await ensureDatabaseSchema();
+    const rows = await db
+      .select({
+        filename: mediaAssetsTable.filename,
+        size: mediaAssetsTable.size,
+        createdAt: mediaAssetsTable.createdAt,
+      })
+      .from(mediaAssetsTable)
+      .orderBy(desc(mediaAssetsTable.createdAt));
 
-  return rows.map((r) => ({
-    name: r.filename,
-    url: `/uploads/${r.filename}`,
-    size: r.size,
-    createdAt: r.createdAt,
-  }));
+    return rows.map((r) => ({
+      name: r.filename,
+      url: `/uploads/${r.filename}`,
+      size: r.size,
+      createdAt: r.createdAt,
+    }));
+  } catch (error) {
+    markDatabaseUnavailable(error);
+    return Array.from(memoryMediaAssets.values()).map((r) => ({
+      name: r.filename,
+      url: `/uploads/${r.filename}`,
+      size: r.size,
+      createdAt: r.createdAt,
+    }));
+  }
 }
 
 export async function deleteMediaAssetDb(filename: string): Promise<boolean> {
-  await ensureDatabaseSchema();
-  const deleted = await db
-    .delete(mediaAssetsTable)
-    .where(eq(mediaAssetsTable.filename, filename))
-    .returning({ filename: mediaAssetsTable.filename });
-  return deleted.length > 0;
+  if (!isDatabaseAvailable()) {
+    return memoryMediaAssets.delete(filename);
+  }
+  try {
+    await ensureDatabaseSchema();
+    const deleted = await db
+      .delete(mediaAssetsTable)
+      .where(eq(mediaAssetsTable.filename, filename))
+      .returning({ filename: mediaAssetsTable.filename });
+    return deleted.length > 0;
+  } catch (error) {
+    markDatabaseUnavailable(error);
+    return memoryMediaAssets.delete(filename);
+  }
 }
 
 export async function saveMediaChunkDb(
@@ -1706,33 +2201,72 @@ export async function saveMediaChunkDb(
   chunkIndex: number,
   buffer: Buffer
 ): Promise<void> {
-  await ensureDatabaseSchema();
-  const id = `${uploadId}:${chunkIndex}`;
-  const dataBase64 = buffer.toString('base64');
-  await db
-    .insert(mediaChunksTable)
-    .values({
-      id,
-      uploadId,
-      chunkIndex,
-      dataBase64,
-    })
-    .onConflictDoUpdate({
-      target: mediaChunksTable.id,
-      set: { dataBase64 },
-    });
+  if (!isDatabaseAvailable()) {
+    let map = memoryMediaChunks.get(uploadId);
+    if (!map) {
+      map = new Map<number, Buffer>();
+      memoryMediaChunks.set(uploadId, map);
+    }
+    map.set(chunkIndex, buffer);
+    return;
+  }
+  try {
+    await ensureDatabaseSchema();
+    const id = `${uploadId}:${chunkIndex}`;
+    const dataBase64 = buffer.toString('base64');
+    await db
+      .insert(mediaChunksTable)
+      .values({
+        id,
+        uploadId,
+        chunkIndex,
+        dataBase64,
+      })
+      .onConflictDoUpdate({
+        target: mediaChunksTable.id,
+        set: { dataBase64 },
+      });
+  } catch (error) {
+    markDatabaseUnavailable(error);
+    let map = memoryMediaChunks.get(uploadId);
+    if (!map) {
+      map = new Map<number, Buffer>();
+      memoryMediaChunks.set(uploadId, map);
+    }
+    map.set(chunkIndex, buffer);
+  }
 }
 
 export async function assembleMediaChunksDb(uploadId: string): Promise<Buffer> {
-  await ensureDatabaseSchema();
-  const chunks = await db
-    .select()
-    .from(mediaChunksTable)
-    .where(eq(mediaChunksTable.uploadId, uploadId))
-    .orderBy(asc(mediaChunksTable.chunkIndex));
+  if (!isDatabaseAvailable()) {
+    const map = memoryMediaChunks.get(uploadId);
+    if (!map) return Buffer.alloc(0);
+    const buffers = Array.from(map.entries())
+      .sort((a, b) => a[0] - b[0])
+      .map((e) => e[1]);
+    memoryMediaChunks.delete(uploadId);
+    return Buffer.concat(buffers);
+  }
+  try {
+    await ensureDatabaseSchema();
+    const chunks = await db
+      .select()
+      .from(mediaChunksTable)
+      .where(eq(mediaChunksTable.uploadId, uploadId))
+      .orderBy(asc(mediaChunksTable.chunkIndex));
 
-  const buffers = chunks.map((c) => Buffer.from(c.dataBase64, 'base64'));
-  await db.delete(mediaChunksTable).where(eq(mediaChunksTable.uploadId, uploadId));
-  return Buffer.concat(buffers);
+    const buffers = chunks.map((c) => Buffer.from(c.dataBase64, 'base64'));
+    await db.delete(mediaChunksTable).where(eq(mediaChunksTable.uploadId, uploadId));
+    return Buffer.concat(buffers);
+  } catch (error) {
+    markDatabaseUnavailable(error);
+    const map = memoryMediaChunks.get(uploadId);
+    if (!map) return Buffer.alloc(0);
+    const buffers = Array.from(map.entries())
+      .sort((a, b) => a[0] - b[0])
+      .map((e) => e[1]);
+    memoryMediaChunks.delete(uploadId);
+    return Buffer.concat(buffers);
+  }
 }
 

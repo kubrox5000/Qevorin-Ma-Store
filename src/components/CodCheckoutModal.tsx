@@ -50,7 +50,7 @@ export const CodCheckoutModal: React.FC = () => {
   const [selectedColor, setSelectedColor] = useState(
     (checkoutProduct?.color && checkoutProduct.color !== 'افتراضي')
       ? checkoutProduct.color
-      : (getProductColors(checkoutProduct?.product)[0]?.name || 'أسود ملكي')
+      : (getProductColors(checkoutProduct?.product)[0]?.name || 'افتراضي')
   );
   const [quantity, setQuantity] = useState(checkoutProduct?.quantity || 1);
   const [multiColors, setMultiColors] = useState<string[]>([]);
@@ -70,17 +70,22 @@ export const CodCheckoutModal: React.FC = () => {
       const colors = getProductColors(checkoutProduct.product);
       const defaultCol = (checkoutProduct.color && checkoutProduct.color !== 'افتراضي')
         ? checkoutProduct.color
-        : (colors[0]?.name || 'أسود ملكي');
+        : (colors[0]?.name || 'افتراضي');
       setSelectedColor(defaultCol);
       const initialQty = checkoutProduct.quantity || 1;
       setQuantity(initialQty);
+
+      if (colors.length === 0) {
+        setMultiColors([]);
+        setUseSeparateColors(false);
+        return;
+      }
 
       if (checkoutProduct.selectedColors && checkoutProduct.selectedColors.length >= initialQty) {
         setMultiColors(checkoutProduct.selectedColors.slice(0, initialQty));
       } else {
         const initialList: string[] = [];
         for (let i = 0; i < initialQty; i++) {
-          // Provide distinct color for piece 2 as an example (e.g., Black + White)
           const colForPiece = colors[i % colors.length]?.name || defaultCol;
           initialList.push(i === 0 ? defaultCol : colForPiece);
         }
@@ -94,6 +99,10 @@ export const CodCheckoutModal: React.FC = () => {
   useEffect(() => {
     if (!checkoutProduct) return;
     const colors = getProductColors(checkoutProduct.product);
+    if (colors.length === 0) {
+      setMultiColors([]);
+      return;
+    }
     setMultiColors((prev) => {
       const updated = [...prev];
       for (let i = updated.length; i < quantity; i++) {
@@ -165,7 +174,7 @@ export const CodCheckoutModal: React.FC = () => {
   const currentPreviewImage =
     (activeColorObj?.imageIndex !== undefined && product.images[activeColorObj.imageIndex]) ||
     product.images[0] ||
-    '/assets/watches_and_accessories_hero.jpg';
+    '/assets/qevorin_hero.jpg';
 
   const tierOffers = calculateTierOffers(product, lang);
   const bundleCalculation = getBundlePriceForQuantity(product, quantity, lang);
@@ -323,7 +332,7 @@ export const CodCheckoutModal: React.FC = () => {
     const formattedColorString = quantity > 1
       ? (allSame
           ? `${translateColorName(finalColors[0], lang)} (${quantity} ${isFr ? 'pièces' : 'قطع'})`
-          : finalColors.map((c, i) => `${isFr ? 'Montre' : 'ساعة'} ${i + 1}: ${translateColorName(c, lang)}`).join(' + '))
+          : finalColors.map((c, i) => `${isFr ? 'Pièce' : 'قطعة'} ${i + 1}: ${translateColorName(c, lang)}`).join(' + '))
       : translateColorName(selectedColor, lang);
 
     const orderPayload = {
@@ -421,7 +430,7 @@ export const CodCheckoutModal: React.FC = () => {
               </div>
               <p className="text-[11px] font-medium text-gray-500 mt-1 leading-snug">
                 {isFr
-                  ? 'Vérifiez votre montre avant de payer le livreur'
+                  ? 'Vérifiez votre produit avant de payer le livreur'
                   : 'مع حق فحص ومعاينة المنتج قبل الدفع'}
               </p>
             </div>
@@ -464,7 +473,7 @@ export const CodCheckoutModal: React.FC = () => {
                 ) : (
                   <>
                     شكراً لك <strong className="text-gray-900">{orderSuccess.customerName}</strong> على ثقتك بـ
-                    Noblewatch. سيتصل بك موظف خدمة العملاء هاتفياً أو عبر الواتساب لتأكيد شحن طلبيتك إلى
+                    Qevorin. سيتصل بك موظف خدمة العملاء هاتفياً أو عبر الواتساب لتأكيد شحن طلبيتك إلى
                     مدينة <strong className="text-[#996515]">{orderSuccess.city}</strong>.
                   </>
                 )}
@@ -495,7 +504,7 @@ export const CodCheckoutModal: React.FC = () => {
                 </span>
               </div>
               <div className="flex justify-between items-start text-gray-700 pt-1 border-t border-gray-200/60">
-                <span>{isFr ? 'Couleurs choisies :' : 'ألوان الساعات المطلوبة:'}</span>
+                <span>{isFr ? 'Couleurs choisies :' : 'ألوان القطع المطلوبة:'}</span>
                 <div className={`font-bold ${isFr ? 'text-right' : 'text-left'}`}>
                   {orderSuccess.items[0]?.selectedColors && orderSuccess.items[0].selectedColors.length > 1 ? (
                     <div className="flex flex-col gap-1 items-end">
@@ -504,7 +513,7 @@ export const CodCheckoutModal: React.FC = () => {
                           key={idx}
                           className="px-2 py-0.5 rounded-md bg-[#c5a869]/15 border border-[#c5a869]/30 text-xs text-[#996515]"
                         >
-                          ⌚ {isFr ? `Montre ${idx + 1} :` : `ساعة ${idx + 1}:`}{' '}
+                          📦 {isFr ? `Pièce ${idx + 1} :` : `قطعة ${idx + 1}:`}{' '}
                           <strong className="text-gray-900">{translateColorName(colName, lang)}</strong>
                         </span>
                       ))}
@@ -542,7 +551,7 @@ export const CodCheckoutModal: React.FC = () => {
                   settings?.whatsappNumber,
                   isFr
                     ? `Bonjour, je viens de passer la commande ${orderSuccess.orderNumber} pour ${product.name} (${orderSuccess.items[0]?.bundleLabel || ''} - Couleurs : ${orderSuccess.items[0]?.color || selectedColor}) d'un montant de ${formatPrice(orderSuccess.totalAmount, lang)}. Merci de confirmer l'envoi.`
-                    : `السلام عليكم، قمت بتأكيد الطلب رقم ${orderSuccess.orderNumber} لساعة ${product.name} (${orderSuccess.items[0]?.bundleLabel || ''} - الألوان: ${orderSuccess.items[0]?.color || selectedColor}) بمبلغ ${formatPrice(orderSuccess.totalAmount)}. المرجو تأكيد الشحن.`
+                    : `السلام عليكم، قمت بتأكيد الطلب رقم ${orderSuccess.orderNumber} للمنتج ${product.name} (${orderSuccess.items[0]?.bundleLabel || ''} - الألوان: ${orderSuccess.items[0]?.color || selectedColor}) بمبلغ ${formatPrice(orderSuccess.totalAmount)}. المرجو تأكيد الشحن.`
                 )}
                 target="_blank"
                 rel="noopener noreferrer"
@@ -597,7 +606,7 @@ export const CodCheckoutModal: React.FC = () => {
                 src={currentPreviewImage}
                 alt={product.name}
                 onError={(e) => {
-                  (e.target as HTMLImageElement).src = '/assets/watches_and_accessories_hero.jpg';
+                  (e.target as HTMLImageElement).src = '/assets/qevorin_hero.jpg';
                 }}
                 className="w-16 h-16 rounded-xl object-cover bg-white border border-gray-200 shadow-xs flex-shrink-0"
               />
@@ -630,7 +639,7 @@ export const CodCheckoutModal: React.FC = () => {
                       : 'عروض باقات التوفير (اشتري أكثر ووفر أكثر):'}
                   </span>
                 </label>
-                {savingsAmount > 0 && (
+                {quantity > 1 && savingsAmount > 0 && (
                   <span className="text-[11px] font-black text-emerald-800 bg-emerald-100 border border-emerald-300 px-2.5 py-0.5 rounded-full flex items-center gap-1">
                     <span>
                       {isFr ? 'Économisez' : 'وفرت'} {formatPrice(savingsAmount, lang)}
@@ -640,8 +649,8 @@ export const CodCheckoutModal: React.FC = () => {
                 )}
               </div>
 
-              {/* 3 Tier Offer Cards */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              {/* 2 Tier Offer Cards */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {tierOffers.map((tier) => {
                   const isSelected = quantity === tier.quantity;
                   return (
@@ -714,6 +723,7 @@ export const CodCheckoutModal: React.FC = () => {
             </div>
 
             {/* ================= COLOR SELECTION SECTION ================= */}
+            {colorsList.length > 0 && (
             <div className="p-4 sm:p-5 rounded-2xl bg-white border-2 border-gray-200 shadow-xs space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-gray-100 pb-3">
                 <div>
@@ -723,17 +733,17 @@ export const CodCheckoutModal: React.FC = () => {
                       {quantity > 1
                         ? isFr
                           ? `🎨 Couleurs du pack (${quantity} pièces) :`
-                          : `🎨 حدد ألوان الساعات في باقتك (${quantity} قطع):`
+                          : `🎨 حدد ألوان القطع في باقتك (${quantity} قطع):`
                         : isFr
                         ? 'Choisissez la couleur :'
-                        : 'اختر لون الساعة / الموديل:'}
+                        : 'اختر اللون / الموديل:'}
                     </span>
                   </label>
                   {quantity > 1 && (
                     <p className="text-[11px] text-gray-500 mt-0.5">
                       {isFr
-                        ? 'Choisissez la couleur de chaque montre (ex : Noir pour la 1re et Blanc pour la 2e)'
-                        : 'اختر لون كل ساعة في طلبيتك (مثال: الساعة الأولى أسود والثانية أبيض)'}
+                        ? 'Choisissez la couleur de chaque pièce (ex : Noir pour la 1re et Blanc pour la 2e)'
+                        : 'اختر لون كل قطعة في طلبيتك (مثال: القطعة الأولى أسود والثانية أبيض)'}
                     </p>
                   )}
                 </div>
@@ -816,12 +826,12 @@ export const CodCheckoutModal: React.FC = () => {
                     <div className="text-[11px] font-bold text-gray-600 bg-gray-50 p-2 rounded-lg text-center">
                       {isFr ? (
                         <>
-                          Les {quantity} montres seront envoyées en couleur :{' '}
+                          Les {quantity} pièces seront envoyées en couleur :{' '}
                           <strong className="text-gray-900">{translateColorName(selectedColor, lang)}</strong>
                         </>
                       ) : (
                         <>
-                          سيتم إرسال جميع الساعات الـ ({quantity}) بلون:{' '}
+                          سيتم إرسال جميع القطع الـ ({quantity}) بلون:{' '}
                           <strong className="text-gray-900">{selectedColor}</strong>
                         </>
                       )}
@@ -847,7 +857,7 @@ export const CodCheckoutModal: React.FC = () => {
                               {itemIdx + 1}
                             </span>
                             <span>
-                              {isFr ? `Montre N° ${itemIdx + 1} :` : `الساعة رقم (${itemIdx + 1}):`}
+                              {isFr ? `Pièce N° ${itemIdx + 1} :` : `القطعة رقم (${itemIdx + 1}):`}
                             </span>
                           </span>
                           <span className="text-xs font-black text-[#996515] bg-[#c5a869]/15 border border-[#c5a869]/30 px-3 py-1 rounded-full flex items-center gap-1.5 shadow-2xs">
@@ -916,7 +926,7 @@ export const CodCheckoutModal: React.FC = () => {
                           className="px-2.5 py-1 rounded-lg bg-white border border-[#c5a869]/50 text-gray-900 font-bold text-xs shadow-2xs flex items-center gap-1"
                         >
                           <span className="text-[#996515] font-black">
-                            {isFr ? `Montre ${idx + 1} :` : `ساعة ${idx + 1}:`}
+                            {isFr ? `Pièce ${idx + 1} :` : `قطعة ${idx + 1}:`}
                           </span>
                           <span>{translateColorName(cName, lang)}</span>
                         </span>
@@ -926,6 +936,7 @@ export const CodCheckoutModal: React.FC = () => {
                 </div>
               )}
             </div>
+            )}
 
             {/* Customer Contact Fields */}
             <div className="space-y-4 pt-2 border-t border-gray-200">
@@ -1142,7 +1153,7 @@ export const CodCheckoutModal: React.FC = () => {
                           handleApplyPromoCode();
                         }
                       }}
-                      placeholder={isFr ? 'Ex : NOBLE10' : 'مثال: NOBLE10'}
+                      placeholder={isFr ? 'Ex : QEVORIN10' : 'مثال: QEVORIN10'}
                       dir="ltr"
                       className="flex-1 bg-white border border-gray-300 rounded-xl px-3.5 py-2.5 text-xs font-mono font-bold uppercase text-gray-900 placeholder-gray-400 focus:outline-none focus:border-[#c5a869]"
                     />
@@ -1182,7 +1193,7 @@ export const CodCheckoutModal: React.FC = () => {
                 <span className="font-bold text-gray-900">{formatPrice(subtotal, lang)}</span>
               </div>
 
-              {savingsAmount > 0 && (
+              {quantity > 1 && savingsAmount > 0 && (
                 <div className="flex justify-between text-emerald-800 bg-emerald-50 px-2.5 py-1.5 rounded-lg border border-emerald-200 font-bold">
                   <span className="flex items-center gap-1.5">
                     <Tag className="w-3.5 h-3.5 text-emerald-700" />
@@ -1216,7 +1227,7 @@ export const CodCheckoutModal: React.FC = () => {
               </div>
               <div className="flex items-center justify-between text-[11px] text-gray-500 pt-0.5">
                 <span>{isFr ? 'Transporteurs partenaires :' : 'شركاء التوصيل المعتمدين:'}</span>
-                <span className="font-medium text-gray-700">Noblewatch Express • Ozon • Ameex.ma</span>
+                <span className="font-medium text-gray-700">Qevorin Express • Ozon • Ameex.ma</span>
               </div>
               <div className="flex justify-between text-sm font-bold text-gray-900 pt-2 border-t border-gray-200">
                 <span>{isFr ? 'Total à payer à la livraison :' : 'المبلغ الإجمالي عند الاستلام:'}</span>

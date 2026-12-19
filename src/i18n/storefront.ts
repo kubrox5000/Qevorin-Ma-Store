@@ -175,7 +175,6 @@ export const localizeTierBadge = (badge: string | undefined, lang: Language): st
   if (!badge || lang === 'ar') return badge;
   const map: Record<string, string> = {
     'الأكثر طلباً ⭐': 'Plus populaire ⭐',
-    'أفضل توفير 🔥': 'Meilleure offre 🔥',
   };
   return map[badge] || badge;
 };
@@ -203,20 +202,28 @@ export const localizeFaqItem = (
   if (lang === 'ar') return faq;
 
   const q = faq.question || '';
-  if (q.includes('كيف أطلب') || q.includes('طريقة الطلب')) {
+  if (q.includes('كيف أطلب') || q.includes('طريقة الطلب') || q.includes('كنخلص')) {
     return {
       id: faq.id,
       question: 'Comment passer une commande et comment fonctionne le paiement ?',
       answer:
-        'Choisissez votre montre ou accessoire préféré, sélectionnez la couleur et la quantité, puis cliquez sur « Commander maintenant » et saisissez votre nom, téléphone WhatsApp, ville et adresse. Vous payez en espèces uniquement à la livraison après vérification du colis.',
+        'Choisissez vos accessoires auto, articles maison ou produits électroniques, sélectionnez la couleur et la quantité, puis validez votre commande. Le paiement se fait en espèces uniquement à la livraison après vérification du colis.',
     };
   }
-  if (q.includes('كم تستغرق') || q.includes('مدة التوصيل') || q.includes('الشحن')) {
+  if (q.includes('التوصيل فابور') || q.includes('مجاني')) {
     return {
       id: faq.id,
-      question: 'Quel est le délai de livraison et quels sont les frais ?',
+      question: 'La livraison est-elle vraiment gratuite ?',
       answer:
-        'La livraison est 100% GRATUITE (0 DH) partout au Maroc ! Votre commande arrive sous 24 à 48 heures dans les grandes villes et sous 48 à 72 heures dans les autres régions.',
+        'Oui, la livraison est 100% GRATUITE (0 DH) partout au Maroc, sans aucuns frais supplémentaires cachés.',
+    };
+  }
+  if (q.includes('كم تستغرق') || q.includes('مدة التوصيل') || q.includes('كياخد التوصيل') || q.includes('الشحن')) {
+    return {
+      id: faq.id,
+      question: 'Quel est le délai de livraison partout au Maroc ?',
+      answer:
+        'Votre commande arrive sous 24 à 48 heures dans les grandes villes (Casablanca, Rabat, Marrakech, Tanger, Fès...) et sous 48 à 72 heures dans les autres régions du Maroc.',
     };
   }
   if (q.includes('معاينة') || q.includes('فحص')) {
@@ -224,23 +231,31 @@ export const localizeFaqItem = (
       id: faq.id,
       question: 'Puis-je vérifier le produit avant de payer ?',
       answer:
-        'Oui, absolument ! Vous avez le droit total d’ouvrir votre colis et de vérifier la qualité et la couleur de votre montre devant le livreur avant de payer le moindre dirham.',
+        'Oui, absolument ! Vous avez le droit total d’ouvrir votre colis et de vérifier la qualité et le bon fonctionnement de votre produit devant le livreur avant de payer.',
     };
   }
   if (q.includes('الضمان') || q.includes('ضمان')) {
     return {
       id: faq.id,
-      question: 'Les montres sont-elles garanties et échangeables ?',
+      question: 'Les produits et appareils électroniques sont-ils garantis ?',
       answer:
-        'Toutes nos montres et accessoires bénéficient d’une garantie officielle d’un an contre tout défaut de fabrication, ainsi que d’un droit d’échange ou de retour gratuit sous 7 jours.',
+        'Tous nos accessoires auto, articles maison et appareils électroniques Qevorin bénéficient d’une garantie officielle d’un an contre tout défaut de fabrication, ainsi que d’un échange ou retour gratuit sous 7 jours.',
+    };
+  }
+  if (q.includes('نتتبع') || q.includes('تتبع')) {
+    return {
+      id: faq.id,
+      question: 'Comment puis-je suivre ma commande ?',
+      answer:
+        'Dès la confirmation de votre commande, notre service client vous contacte par téléphone ou WhatsApp et vous recevez votre code de suivi pour suivre l’acheminement du colis.',
     };
   }
   if (q.includes('الماء') || q.includes('مقاوم')) {
     return {
       id: faq.id,
-      question: 'Les montres sont-elles résistantes à l’eau ?',
+      question: 'Les produits sont-ils durables et de haute qualité ?',
       answer:
-        'Oui, nos modèles sont résistants à l’eau (3ATM à 5ATM pour le lavage des mains et la pluie) et fabriqués en acier inoxydable anti-rayures.',
+        'Oui, nos articles auto, maison et électronique sont sélectionnés avec des matériaux robustes pour un usage quotidien fiable et durable.',
     };
   }
 

@@ -258,7 +258,7 @@ export const MediaManager: React.FC<MediaManagerProps> = ({ onSelectImage, showT
                     src={file.url}
                     alt={file.name}
                     onError={(e) => {
-                      (e.currentTarget as HTMLImageElement).src = '/assets/luxury_watch_hero.jpg';
+                      (e.currentTarget as HTMLImageElement).src = '/assets/qevorin_hero.jpg';
                     }}
                     className="w-full h-full object-cover transition group-hover:scale-105"
                     loading="lazy"

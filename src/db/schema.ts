@@ -3,7 +3,7 @@ import {
   doublePrecision,
   integer,
   jsonb,
-  pgTable,
+  pgSchema,
   serial,
   text,
   timestamp,
@@ -22,8 +22,10 @@ import type {
   WatchVideo,
 } from '../types.ts';
 
+export const qevorinSchema = pgSchema('qevorin');
+
 // 1. Users table linked to Firebase Authentication UID
-export const users = pgTable('users', {
+export const users = qevorinSchema.table('users', {
   id: serial('id').primaryKey(),
   uid: text('uid').notNull().unique(),
   email: text('email').notNull(),
@@ -33,9 +35,9 @@ export const users = pgTable('users', {
 });
 
 // 2. Store settings (singleton row id = 1)
-export const storeSettings = pgTable('store_settings', {
+export const storeSettings = qevorinSchema.table('store_settings', {
   id: integer('id').primaryKey(),
-  storeName: text('store_name').notNull().default('Noblewatch'),
+  storeName: text('store_name').notNull().default('Qevorin'),
   tagline: text('tagline').notNull().default(''),
   announcementText: text('announcement_text').notNull().default(''),
   currency: text('currency').notNull().default('د.م.'),
@@ -46,7 +48,7 @@ export const storeSettings = pgTable('store_settings', {
   heroTitle: text('hero_title').notNull().default(''),
   heroSubtitle: text('hero_subtitle').notNull().default(''),
   heroBadge: text('hero_badge').notNull().default(''),
-  heroImage: text('hero_image').notNull().default('/assets/watches_and_accessories_hero.jpg'),
+  heroImage: text('hero_image').notNull().default('/assets/qevorin_hero.jpg'),
   heroCtaText: text('hero_cta_text').notNull().default('اكتشف المجموعة الآن'),
   heroSecondaryText: text('hero_secondary_text').notNull().default('تواصل عبر واتساب'),
   freeShippingThreshold: integer('free_shipping_threshold').notNull().default(0),
@@ -60,7 +62,7 @@ export const storeSettings = pgTable('store_settings', {
 });
 
 // 3. Categories table
-export const categories = pgTable('categories', {
+export const categories = qevorinSchema.table('categories', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),
   slug: text('slug').notNull(),
@@ -69,7 +71,7 @@ export const categories = pgTable('categories', {
 });
 
 // 4. Products table
-export const products = pgTable('products', {
+export const products = qevorinSchema.table('products', {
   id: text('id').primaryKey(),
   sku: text('sku').notNull(),
   name: text('name').notNull(),
@@ -100,7 +102,7 @@ export const products = pgTable('products', {
 });
 
 // 5. Orders table
-export const orders = pgTable('orders', {
+export const orders = qevorinSchema.table('orders', {
   id: text('id').primaryKey(),
   orderNumber: text('order_number').notNull().unique(),
   date: text('date').notNull(),
@@ -126,7 +128,7 @@ export const orders = pgTable('orders', {
 });
 
 // 6. Reviews table
-export const reviews = pgTable('reviews', {
+export const reviews = qevorinSchema.table('reviews', {
   id: text('id').primaryKey(),
   productId: text('product_id').notNull(),
   author: text('author').notNull(),
@@ -141,13 +143,13 @@ export const reviews = pgTable('reviews', {
 });
 
 // 7. Deleted order IDs blacklist (prevents deleted orders from reappearing)
-export const deletedOrders = pgTable('deleted_orders', {
+export const deletedOrders = qevorinSchema.table('deleted_orders', {
   id: text('id').primaryKey(),
   deletedAt: timestamp('deleted_at').defaultNow(),
 });
 
 // 8. Security block logs (anti-bot, anti-fake, anti-duplicate, blacklist)
-export const securityLogs = pgTable('security_logs', {
+export const securityLogs = qevorinSchema.table('security_logs', {
   id: text('id').primaryKey(),
   time: text('time').notNull(),
   reasonType: text('reason_type').notNull(),
@@ -160,7 +162,7 @@ export const securityLogs = pgTable('security_logs', {
 });
 
 // 9. Persistent media assets stored in PostgreSQL (required for serverless environments like Netlify)
-export const mediaAssets = pgTable('media_assets', {
+export const mediaAssets = qevorinSchema.table('media_assets', {
   filename: text('filename').primaryKey(),
   mimeType: text('mime_type').notNull(),
   dataBase64: text('data_base64').notNull(),
@@ -169,7 +171,7 @@ export const mediaAssets = pgTable('media_assets', {
 });
 
 // 10. Temporary upload chunks stored in PostgreSQL across serverless invocations
-export const mediaChunks = pgTable('media_chunks', {
+export const mediaChunks = qevorinSchema.table('media_chunks', {
   id: text('id').primaryKey(),
   uploadId: text('upload_id').notNull(),
   chunkIndex: integer('chunk_index').notNull(),

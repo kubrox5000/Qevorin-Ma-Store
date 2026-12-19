@@ -9,8 +9,6 @@ import {
   Clock,
   ChevronDown,
   HelpCircle,
-  Sparkles,
-  Send,
   Award,
   Search,
   CheckCircle2,
@@ -35,13 +33,10 @@ export const Footer: React.FC = () => {
     setActiveProductId,
     setIsTrackingOpen,
     setIsWarrantyCheckOpen,
-    showToast,
   } = useStore();
   const { lang, isFr } = useLanguage();
 
   const [openFaqId, setOpenFaqId] = useState<string | null>(null);
-  const [newsletterInput, setNewsletterInput] = useState('');
-  const [isSubscribed, setIsSubscribed] = useState(false);
 
   const toggleFaq = (id: string) => {
     setOpenFaqId(openFaqId === id ? null : id);
@@ -60,20 +55,6 @@ export const Footer: React.FC = () => {
     setActiveProductId(null);
     setSelectedCategory('all');
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
-  const handleNewsletterSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newsletterInput.trim()) return;
-
-    setIsSubscribed(true);
-    showToast(
-      isFr
-        ? '🎉 Bienvenue dans le Club Noblewatch VIP ! Votre code promo -10% : NOBLE10.'
-        : '🎉 مرحباً بك في نادي النخبة! تم تفعيل كود الخصم: NOBLE10 (خصم 10% على طلبيتك القادمة).',
-      'success'
-    );
-    setNewsletterInput('');
   };
 
   const currentYear = new Date().getFullYear();
@@ -124,70 +105,6 @@ export const Footer: React.FC = () => {
         isFr ? 'text-left' : 'text-right'
       }`}
     >
-      {/* 1. VIP Club / Newsletter Banner */}
-      <div className="relative overflow-hidden border-b border-white/10 bg-gradient-to-r from-[#0c0e14] via-[#141722] to-[#0c0e14] py-12 px-4">
-        <div className="absolute top-0 right-1/4 w-96 h-32 bg-[#c5a869]/10 blur-3xl pointer-events-none rounded-full" />
-        <div className="absolute bottom-0 left-1/4 w-96 h-32 bg-[#996515]/10 blur-3xl pointer-events-none rounded-full" />
-
-        <div className="relative max-w-7xl mx-auto flex flex-col lg:flex-row items-center justify-between gap-8">
-          <div className={`max-w-2xl text-center space-y-2 ${isFr ? 'lg:text-left' : 'lg:text-right'}`}>
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#c5a869]/15 border border-[#c5a869]/30 text-xs font-semibold text-[#f7dfa5]">
-              <Sparkles className="w-3.5 h-3.5 text-[#c5a869]" />
-              <span>{isFr ? 'Club Privilège Noblewatch VIP' : 'نادي النخبة Noblewatch VIP'}</span>
-            </div>
-            <h3 className="text-xl sm:text-2xl lg:text-3xl font-extrabold text-white">
-              {isFr
-                ? 'Rejoignez la communauté Noblewatch et profitez de nos offres privées à prix symbolique'
-                : 'إنضم إلى مجوعة زبناء Noblewatch و أحصل على منتوجات بتمن رمزي'}
-            </h3>
-          </div>
-
-          <div className="w-full lg:w-auto">
-            {isSubscribed ? (
-              <div className="flex items-center gap-3 bg-emerald-950/60 border border-emerald-500/40 px-6 py-4 rounded-2xl text-emerald-300 text-sm font-bold shadow-lg animate-in fade-in">
-                <CheckCircle2 className="w-5 h-5 text-emerald-400 flex-shrink-0" />
-                <span>
-                  {isFr ? (
-                    <>
-                      Inscription confirmée ! Votre code promo :{' '}
-                      <span className="font-mono text-white underline">NOBLE10</span>
-                    </>
-                  ) : (
-                    <>
-                      تم اشتراكك بنجاح! كود الخصم الخاص بك هو:{' '}
-                      <span className="font-mono text-white underline">NOBLE10</span>
-                    </>
-                  )}
-                </span>
-              </div>
-            ) : (
-              <form
-                onSubmit={handleNewsletterSubmit}
-                className="flex flex-col sm:flex-row gap-2 max-w-md mx-auto lg:mx-0 w-full"
-              >
-                <div className="relative flex-1">
-                  <input
-                    type="text"
-                    required
-                    value={newsletterInput}
-                    onChange={(e) => setNewsletterInput(e.target.value)}
-                    placeholder={isFr ? 'Numéro WhatsApp ou e-mail...' : 'رقم الواتساب أو البريد الإلكتروني...'}
-                    className="w-full bg-[#171b26] border border-white/15 rounded-xl py-3 px-4 text-xs sm:text-sm text-white placeholder-gray-500 focus:outline-none focus:border-[#c5a869] focus:bg-[#1c2130] transition shadow-inner"
-                  />
-                </div>
-                <button
-                  type="submit"
-                  className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl gold-gradient-bg text-black font-extrabold text-xs sm:text-sm shadow-lg hover:brightness-110 active:scale-95 transition cursor-pointer flex-shrink-0"
-                >
-                  <Send className={`w-4 h-4 ${isFr ? '' : 'rotate-180'}`} />
-                  <span>{isFr ? 'Activer la remise' : 'تفعيل الخصم'}</span>
-                </button>
-              </form>
-            )}
-          </div>
-        </div>
-      </div>
-
       {/* 2. Moroccan Guarantee Pillars */}
       <div className="border-b border-white/5 py-8 px-4 bg-[#0a0c12]">
         <div className="max-w-7xl mx-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -352,28 +269,22 @@ export const Footer: React.FC = () => {
           <div className="space-y-5">
             <button
               onClick={handleGoHome}
-              className={`text-3xl font-serif font-black tracking-tight text-white flex items-center gap-2.5 group ${
+              className={`text-2xl font-extrabold tracking-[0.02em] text-white flex items-center gap-2.5 group cursor-pointer ${
                 isFr ? 'text-left' : 'text-right'
               }`}
             >
-              <div className="w-9 h-9 rounded-full p-0.5 bg-gradient-to-br from-[#dfb76c] via-[#c5a869] to-[#9d7e35] shadow-md flex-shrink-0 group-hover:scale-105 transition-transform">
-                <img
-                  src="/favicon.svg"
-                  alt="Noblewatch Logo"
-                  className="w-full h-full rounded-full object-contain"
-                />
-              </div>
-              <div className="flex items-center">
-                <span className="gold-gradient-text italic group-hover:scale-105 transition-transform">N</span>
-                <span>oblewatch</span>
-                <span className="w-1.5 h-1.5 rounded-full bg-[#c5a869] mx-1 inline-block"></span>
-              </div>
+              <img
+                src="/assets/qevorin_icon.png"
+                alt="Qevorin Logo"
+                className="w-10 h-10 rounded-xl object-cover ring-1 ring-[#c5a869]/45 shadow-md flex-shrink-0 group-hover:scale-105 transition-transform"
+              />
+              <span>Qevorin</span>
             </button>
 
             <p className="text-xs text-gray-400 leading-relaxed">
               {isFr
-                ? 'La marque marocaine de référence pour les montres de luxe et accessoires haut de gamme pour homme et femme. Nous sélectionnons des matériaux d’exception et des designs raffinés avec paiement à la livraison.'
-                : 'العلامة المغربية الرائدة في بيع جميع أنواع ساعات اليد الفاخرة والإكسسوارات الراقية للرجال والنساء. نحرص على انتقاء أجود الخامات وأفخم التصاميم لنمنحك إطلالة متكاملة وساحرة في كل لحظة، مع تجربة تسوق آمنة وسلسة عبر الدفع عند الاستلام.'}
+                ? 'La boutique marocaine spécialisée dans les accessoires auto, les articles pour la maison et les produits électroniques modernes. Nous sélectionnons des produits fiables et pratiques avec paiement à la livraison partout au Maroc.'
+                : 'المتجر المغربي المتخصص في بيع إكسسوارات السيارات، مستلزمات المنزل، والإلكترونيات الحديثة. نحرص على انتقاء أفضل المنتجات العملية ذات الجودة العالية لنمنحك تجربة تسوق مريحة وآمنة عبر الدفع عند الاستلام.'}
             </p>
 
             <div className="space-y-3 pt-1">
@@ -396,8 +307,8 @@ export const Footer: React.FC = () => {
                   href={buildWhatsAppUrl(
                     settings?.whatsappNumber || settings?.socialLinks?.whatsapp,
                     isFr
-                      ? 'Bonjour, je souhaite contacter le service client Noblewatch.'
-                      : 'السلام عليكم، أريد التواصل مع خدمة العملاء في متجر Noblewatch'
+                      ? 'Bonjour, je souhaite contacter le service client Qevorin.'
+                      : 'السلام عليكم، أريد التواصل مع خدمة العملاء في متجر Qevorin'
                   )}
                   target="_blank"
                   rel="noopener noreferrer"
@@ -409,7 +320,7 @@ export const Footer: React.FC = () => {
                 </a>
 
                 <a
-                  href={safeSocialUrl(settings?.socialLinks?.instagram, 'https://instagram.com/noblewatch.ma')}
+                  href={safeSocialUrl(settings?.socialLinks?.instagram, 'https://instagram.com/qevorin.ma')}
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label="Instagram"
@@ -420,7 +331,7 @@ export const Footer: React.FC = () => {
                 </a>
 
                 <a
-                  href={safeSocialUrl(settings?.socialLinks?.facebook, 'https://facebook.com/noblewatch.ma')}
+                  href={safeSocialUrl(settings?.socialLinks?.facebook, 'https://facebook.com/qevorin.ma')}
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label="Facebook"
@@ -431,7 +342,7 @@ export const Footer: React.FC = () => {
                 </a>
 
                 <a
-                  href={safeSocialUrl(settings?.socialLinks?.tiktok, 'https://tiktok.com/@noblewatch.ma')}
+                  href={safeSocialUrl(settings?.socialLinks?.tiktok, 'https://tiktok.com/@qevorin.ma')}
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label="TikTok"
@@ -444,7 +355,7 @@ export const Footer: React.FC = () => {
                 </a>
 
                 <a
-                  href={safeSocialUrl(settings?.socialLinks?.youtube, 'https://youtube.com/@noblewatch')}
+                  href={safeSocialUrl(settings?.socialLinks?.youtube, 'https://youtube.com/@qevorin')}
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label="YouTube"
@@ -481,7 +392,7 @@ export const Footer: React.FC = () => {
                   className="hover:text-white transition flex items-center gap-2 cursor-pointer"
                 >
                   <span className="text-[#c5a869]">›</span>
-                  <span>{isFr ? 'Toutes les montres & accessoires' : 'جميع الساعات والإكسسوارات'}</span>
+                  <span>{isFr ? 'Tous nos produits' : 'جميع المنتجات والإكسسوارات'}</span>
                 </button>
               </li>
               <li>
@@ -490,7 +401,7 @@ export const Footer: React.FC = () => {
                   className="hover:text-white transition flex items-center gap-2 cursor-pointer"
                 >
                   <span className="text-[#c5a869]">›</span>
-                  <span>{isFr ? 'Montres Homme' : 'ساعات رجالية'}</span>
+                  <span>{isFr ? 'Accessoires Auto' : 'إكسسوارات السيارات'}</span>
                 </button>
               </li>
               <li>
@@ -499,7 +410,7 @@ export const Footer: React.FC = () => {
                   className="hover:text-white transition flex items-center gap-2 cursor-pointer"
                 >
                   <span className="text-[#c5a869]">›</span>
-                  <span>{isFr ? 'Montres Femme' : 'ساعات نسائية'}</span>
+                  <span>{isFr ? 'Accessoires Maison' : 'مستلزمات المنزل'}</span>
                 </button>
               </li>
               <li>
@@ -508,7 +419,7 @@ export const Footer: React.FC = () => {
                   className="hover:text-white transition flex items-center gap-2 cursor-pointer"
                 >
                   <span className="text-[#c5a869]">›</span>
-                  <span>{isFr ? 'Accessoires Homme (Bracelets & Portefeuilles)' : 'إكسسوارات رجالية (أساور ومحافظ)'}</span>
+                  <span>{isFr ? 'Électronique & Appareils intelligents' : 'الإلكترونيات والأجهزة الذكية'}</span>
                 </button>
               </li>
               <li>
@@ -517,7 +428,7 @@ export const Footer: React.FC = () => {
                   className="hover:text-white transition flex items-center gap-2 cursor-pointer"
                 >
                   <span className="text-[#c5a869]">›</span>
-                  <span>{isFr ? 'Accessoires Femme (Parures & Bracelets)' : 'إكسسوارات نسائية (أطقم وأساور)'}</span>
+                  <span>{isFr ? 'Gadgets & Organisation (Auto & Maison)' : 'إكسسوارات ذكية ومنظمات'}</span>
                 </button>
               </li>
               <li className="pt-2 space-y-2">
@@ -623,8 +534,8 @@ export const Footer: React.FC = () => {
                 href={buildWhatsAppUrl(
                   settings?.whatsappNumber,
                   isFr
-                    ? 'Bonjour, je souhaite obtenir des informations sur les montres et accessoires Noblewatch.'
-                    : 'السلام عليكم، أريد الاستفسار عن ساعات وإكسسوارات متجر Noblewatch'
+                    ? 'Bonjour, je souhaite obtenir des informations sur les accessoires auto, articles maison et produits électroniques Qevorin.'
+                    : 'السلام عليكم، أريد الاستفسار عن إكسسوارات السيارات ومستلزمات المنزل والإلكترونيات في متجر Qevorin'
                 )}
                 target="_blank"
                 rel="noopener noreferrer"
@@ -650,10 +561,10 @@ export const Footer: React.FC = () => {
                     {isFr ? 'E-mail officiel :' : 'البريد الإلكتروني الرسمي:'}
                   </span>
                   <a
-                    href={`mailto:${settings?.contactEmail || 'contact@noblewatch.ma'}`}
+                    href={`mailto:${settings?.contactEmail || 'contact@qevorin.ma'}`}
                     className="text-gray-300 hover:text-white transition font-mono text-[11px] underline underline-offset-2"
                   >
-                    {settings?.contactEmail || 'contact@noblewatch.ma'}
+                    {settings?.contactEmail || 'contact@qevorin.ma'}
                   </a>
                 </div>
               </div>
@@ -713,7 +624,7 @@ export const Footer: React.FC = () => {
           <div className="flex flex-wrap items-center justify-center gap-2 text-[11px]">
             <span className="px-2.5 py-1.5 rounded-lg bg-[#c5a869]/10 border border-[#c5a869]/30 text-[#f7dfa5] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap">
               <Zap className="w-3 h-3 text-[#c5a869]" />
-              <span>Noblewatch Express</span>
+              <span>Qevorin Express</span>
             </span>
             <span className="px-2.5 py-1.5 rounded-lg bg-white/[0.03] border border-white/10 text-gray-300 inline-flex items-center gap-1.5 whitespace-nowrap">
               <Package className="w-3 h-3 text-gray-400" />
@@ -753,11 +664,11 @@ export const Footer: React.FC = () => {
           <p className="text-gray-500">
             {isFr ? (
               <>
-                Tous droits réservés &copy; {currentYear} <strong className="text-white font-serif">Noblewatch</strong> Maroc — Montres & Accessoires de Luxe.
+                Tous droits réservés &copy; {currentYear} <strong className="text-white font-serif">Qevorin</strong> Maroc — Accessoires Auto, Maison & Électronique.
               </>
             ) : (
               <>
-                جميع الحقوق محفوظة &copy; {currentYear} متجر <strong className="text-white font-serif">Noblewatch</strong> المغربي للساعات والإكسسوارات الفاخرة.
+                جميع الحقوق محفوظة &copy; {currentYear} متجر <strong className="text-white font-serif">Qevorin</strong> المغربي لإكسسوارات السيارات والمنزل والإلكترونيات.
               </>
             )}
           </p>
@@ -765,8 +676,8 @@ export const Footer: React.FC = () => {
           <p className="text-gray-500 flex items-center justify-center sm:justify-end gap-1.5">
             <span>
               {isFr
-                ? 'Conçu avec passion pour les amateurs d’élégance au Maroc 🇲🇦'
-                : 'صُنع بشغف لخدمة عشاق الأناقة في المغرب 🇲🇦'}
+                ? 'Conçu avec soin pour équiper votre voiture, votre maison et votre quotidien au Maroc 🇲🇦'
+                : 'صُنع بعناية لتوفير أفضل إكسسوارات السيارات ومستلزمات المنزل والإلكترونيات في المغرب 🇲🇦'}
             </span>
           </p>
         </div>

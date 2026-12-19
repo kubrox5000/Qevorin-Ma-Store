@@ -105,14 +105,14 @@ export const CartDrawer: React.FC = () => {
                 </h4>
                 <p className="text-xs text-gray-500 max-w-xs">
                   {isFr
-                    ? 'Choisissez votre montre ou accessoire préféré et commandez en un clic avec paiement à la livraison.'
-                    : 'اختر ساعتك أو إكسسواراتك المفضلة من تشكيلتنا الراقية واطلبها بنقرة واحدة مع الدفع عند الاستلام.'}
+                    ? 'Choisissez votre article auto, maison ou électronique préféré et commandez en un clic avec paiement à la livraison.'
+                    : 'اختر منتجك المفضل من إكسسوارات السيارات ومستلزمات المنزل والإلكترونيات واطلبها بنقرة واحدة مع الدفع عند الاستلام.'}
                 </p>
                 <button
                   onClick={() => setIsCartOpen(false)}
                   className="px-6 py-2.5 rounded-xl gold-gradient-bg text-black font-extrabold text-xs shadow hover:brightness-105"
                 >
-                  {isFr ? 'Découvrir la collection' : 'تصفح الساعات والإكسسوارات الآن'}
+                  {isFr ? 'Découvrir la boutique' : 'تصفح المنتجات الآن'}
                 </button>
               </div>
             ) : (
@@ -122,12 +122,12 @@ export const CartDrawer: React.FC = () => {
                   className="p-3.5 rounded-2xl bg-gray-50 border border-gray-200 flex gap-3 items-center justify-between shadow-sm"
                 >
                   <img
-                    src={item.product.images[0] || '/assets/luxury_watch_hero.jpg'}
+                    src={item.product.images[0] || '/assets/qevorin_hero.jpg'}
                     alt={item.product.name}
                     loading="lazy"
                     decoding="async"
                     onError={(e) => {
-                      (e.currentTarget as HTMLImageElement).src = '/assets/luxury_watch_hero.jpg';
+                      (e.currentTarget as HTMLImageElement).src = '/assets/qevorin_hero.jpg';
                     }}
                     className="w-16 h-16 rounded-xl object-cover bg-white border border-gray-200"
                   />
@@ -216,8 +216,8 @@ export const CartDrawer: React.FC = () => {
                 <ShieldCheck className="w-3.5 h-3.5 text-[#b8860b]" />
                 <span>
                   {isFr
-                    ? 'Vérifiez votre montre avant de payer'
-                    : 'افحص طلبك وتأكد من ساعتك قبل أن تدفع'}
+                    ? 'Vérifiez votre produit avant de payer'
+                    : 'افحص طلبك وتأكد من منتجك قبل أن تدفع'}
                 </span>
               </div>
             </div>

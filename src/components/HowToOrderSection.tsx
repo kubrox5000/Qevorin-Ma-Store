@@ -29,8 +29,8 @@ export const HowToOrderSection: React.FC = () => {
       icon: MousePointerClick,
       title: isFr ? 'Choisissez votre produit' : 'اختار المنتوج واللون',
       desc: isFr
-        ? 'Parcourez nos montres et bracelets et sélectionnez le modèle et la couleur qui vous plaisent.'
-        : 'تصفح الساعات والإكسسوارات واختار الموديل واللون اللي عجبك من التشكيلة.',
+        ? 'Parcourez nos accessoires auto, articles maison et produits électroniques et choisissez ce qui vous convient.'
+        : 'تصفح إكسسوارات السيارات ومستلزمات المنزل والإلكترونيات واختار المنتوج واللون اللي عجبك.',
     },
     {
       num: '02',
@@ -61,8 +61,8 @@ export const HowToOrderSection: React.FC = () => {
   const whatsappUrl = buildWhatsAppUrl(
     settings?.whatsappNumber,
     isFr
-      ? 'Bonjour, je souhaite obtenir de l’aide pour passer ma commande sur Noblewatch.'
-      : 'السلام عليكم، بغيت مساعدة باش نطلب المنتوج ديالي من متجر Noblewatch'
+      ? 'Bonjour, je souhaite obtenir de l’aide pour passer ma commande sur Qevorin.'
+      : 'السلام عليكم، بغيت مساعدة باش نطلب المنتوج ديالي من متجر Qevorin'
   );
 
   return (
@@ -124,7 +124,7 @@ export const HowToOrderSection: React.FC = () => {
                 </div>
 
                 <div className="mt-4 pt-3 border-t border-gray-100 text-[11px] font-bold text-[#996515]">
-                  {step.num === '01' && (isFr ? 'Catalogue 100 % authentique' : 'اختيار حر للساعات والأساور')}
+                  {step.num === '01' && (isFr ? 'Auto, Maison & Électronique' : 'اختيار حر للسيارة والمنزل والتقنية')}
                   {step.num === '02' && (isFr ? 'Aucune carte requise' : 'بدون تسجيل حساب أو بطاقة')}
                   {step.num === '03' && (isFr ? 'Livraison 0 DH · Maroc' : 'توصيل مجاني لجميع المدن')}
                   {step.num === '04' && (isFr ? 'Garantie 1 an + Cadeau' : 'معاينة قبل الدفع + ضمان سنة')}

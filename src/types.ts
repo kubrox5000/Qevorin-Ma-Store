@@ -229,7 +229,11 @@ export interface StoreSettings {
 export interface Category {
   id: string;
   name: string;
+  nameFr?: string;
   slug: string;
+  icon?: string;
+  description?: string;
+  descriptionFr?: string;
   count: number;
 }
 

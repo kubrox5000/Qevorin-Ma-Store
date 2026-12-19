@@ -1,9 +1,15 @@
-import 'dotenv/config';
+import dotenv from 'dotenv';
 import express, { Request, Response } from 'express';
 import { createServer as createViteServer } from 'vite';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+
+const __envPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '.env');
+if (fs.existsSync(__envPath)) {
+  dotenv.config({ path: __envPath, override: true });
+}
+
 import { app, processConfirmedToPreparingTransitions } from './src/server/app.ts';
 import { injectDynamicSeoIntoHtml, resolvePublicOrigin } from './src/server/seoHtml.ts';
 import { getStoreSnapshot } from './src/db/storeRepo.ts';
@@ -22,6 +28,14 @@ app.use(
   })
 );
 app.use(
+  '/src/assets/images',
+  express.static(path.join(__dirname, 'public', 'assets', 'images'), {
+    maxAge: '7d',
+    etag: true,
+    lastModified: true,
+  })
+);
+app.use(
   '/videos',
   express.static(path.join(__dirname, 'public', 'videos'), {
     maxAge: '7d',
@@ -32,9 +46,9 @@ app.use(
 
 // Serve favicon
 app.get('/favicon.ico', (_req: Request, res: Response) => {
-  res.setHeader('Content-Type', 'image/svg+xml');
-  res.setHeader('Cache-Control', 'public, max-age=604800');
-  res.sendFile(path.join(__dirname, 'public', 'favicon.svg'));
+  res.setHeader('Content-Type', 'image/png');
+  res.setHeader('Cache-Control', 'public, max-age=86400');
+  res.sendFile(path.join(__dirname, 'public', 'assets', 'qevorin_icon.png'));
 });
 
 // ----------------- START SERVER WITH VITE DEV OR STATIC DIST ----------------- //
@@ -92,7 +106,7 @@ async function startServer() {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`🚀 Noblewatch luxury store server running at http://0.0.0.0:${PORT}`);
+    console.log(`🚀 Qevorin store server running at http://0.0.0.0:${PORT}`);
     // Pre-warm DB snapshot & RAM cache immediately on boot so first request is instant
     getStoreSnapshot().catch((err) => {
       console.error('Warmup error:', err);

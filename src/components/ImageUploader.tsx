@@ -84,7 +84,7 @@ export const ImageUploader: React.FC<ImageUploaderProps> = React.memo(({
         img.onerror = () => resolve(raw);
         img.src = raw;
       };
-      reader.onerror = () => resolve('/assets/luxury_watch_hero.jpg');
+      reader.onerror = () => resolve('/assets/qevorin_hero.jpg');
       reader.readAsDataURL(file);
     });
   };
@@ -341,7 +341,7 @@ export const ImageUploader: React.FC<ImageUploaderProps> = React.memo(({
                       src={imgUrl}
                       alt={`صورة ${index + 1}`}
                       onError={(e) => {
-                        (e.currentTarget as HTMLImageElement).src = '/assets/luxury_watch_hero.jpg';
+                        (e.currentTarget as HTMLImageElement).src = '/assets/qevorin_hero.jpg';
                       }}
                       className="w-full h-full object-cover transition duration-300 group-hover:scale-105"
                       loading="lazy"
