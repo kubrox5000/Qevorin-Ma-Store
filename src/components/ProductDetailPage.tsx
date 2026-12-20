@@ -44,33 +44,24 @@ import {
   translateProductDescription,
 } from '../i18n/storefront';
 import { VideoUploader } from './VideoUploader';
-import { getCachedVideoBlobUrl, getYouTubeEmbedUrl } from '../utils/videoStorage';
+import { getYouTubeEmbedUrl } from '../utils/videoStorage';
 
 interface ProductDetailPageProps {
   product: Product;
   onBack: () => void;
 }
 
-const ProductVideoPlayer: React.FC<{ vid: WatchVideo; fallbackTitle: string }> = ({
-  vid,
-  fallbackTitle,
-}) => {
+const ProductVideoPlayer: React.FC<{
+  vid: WatchVideo;
+  fallbackTitle: string;
+  isFr?: boolean;
+}> = ({ vid, fallbackTitle, isFr = false }) => {
   const youtubeEmbed = getYouTubeEmbedUrl(vid.url);
-  const [playUrl, setPlayUrl] = useState<string>(vid.url);
+  const [hasError, setHasError] = useState(false);
 
   useEffect(() => {
-    setPlayUrl(vid.url);
-    if (youtubeEmbed) return;
-    let isMounted = true;
-    getCachedVideoBlobUrl(vid.url).then((blobUrl) => {
-      if (isMounted && blobUrl) {
-        setPlayUrl(blobUrl);
-      }
-    });
-    return () => {
-      isMounted = false;
-    };
-  }, [vid.url, youtubeEmbed]);
+    setHasError(false);
+  }, [vid.url]);
 
   const isVertical = vid.aspect === '9:16';
 
@@ -91,14 +82,24 @@ const ProductVideoPlayer: React.FC<{ vid: WatchVideo; fallbackTitle: string }> =
             allowFullScreen
             className="w-full h-full border-0"
           />
+        ) : hasError ? (
+          <div className="w-full h-full flex flex-col items-center justify-center gap-2 p-5 text-center bg-[#11131a] text-gray-200">
+            <Film className="w-8 h-8 text-[#c5a869] opacity-80" />
+            <p className="text-xs font-bold leading-relaxed">
+              {isFr
+                ? 'Impossible de lire cette vidéo. Veuillez la re-téléverser.'
+                : 'تعذّر تشغيل هذا الفيديو (الملف تالف أو غير مكتمل). يرجى إعادة رفعه من لوحة التحكم.'}
+            </p>
+          </div>
         ) : (
           <video
-            key={playUrl}
-            src={playUrl}
-            poster={vid.poster}
+            key={vid.url}
+            src={vid.url}
+            poster={vid.poster || undefined}
             controls
             playsInline
             preload="metadata"
+            onError={() => setHasError(true)}
             className={`w-full h-full ${isVertical ? 'object-contain' : 'object-cover'}`}
           />
         )}
@@ -1077,7 +1078,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ product, o
                     key={`${vid.url}-${idx}`}
                     className="relative rounded-2xl bg-white border border-gray-200 overflow-hidden shadow-md flex flex-col justify-between"
                   >
-                    <ProductVideoPlayer vid={vid} fallbackTitle={product.name} />
+                    <ProductVideoPlayer vid={vid} fallbackTitle={product.name} isFr={isFr} />
 
                     <div className="p-4 bg-gray-50 flex items-center justify-between gap-3 border-t border-gray-200">
                       <div className="min-w-0">

@@ -3,6 +3,8 @@ import path from 'path';
 import fs from 'fs';
 import zlib from 'zlib';
 import crypto from 'crypto';
+import os from 'os';
+import { execFile } from 'child_process';
 import { adminAuth } from '../lib/firebase-admin.ts';
 import { isDatabaseAvailable } from '../db/index.ts';
 import {
@@ -2087,7 +2089,97 @@ app.post('/api/security/clear-logs', async (req: Request, res: Response) => {
   }
 });
 
-// 7. Chunked Video Upload Handler (Works on both serverless Neon chunks & local Node disk)
+function isValidVideoBuffer(buffer: Buffer, ext: string): boolean {
+  if (!buffer || buffer.length < 32) return false;
+  if (ext === 'mp4' || ext === 'm4v' || ext === 'mov') {
+    // Standard ISO Base Media header: bytes 4..8 are typically 'ftyp' (sometimes 'moov', 'wide', 'free', 'mdat')
+    const boxType = buffer.subarray(4, 8).toString('ascii');
+    if (['ftyp', 'moov', 'wide', 'free', 'skip', 'mdat'].includes(boxType)) {
+      return true;
+    }
+    return buffer.subarray(0, 64).includes(Buffer.from('ftyp'));
+  }
+  if (ext === 'webm' || ext === 'mkv') {
+    // EBML header: 1A 45 DF A3
+    return buffer[0] === 0x1a && buffer[1] === 0x45 && buffer[2] === 0xdf && buffer[3] === 0xa3;
+  }
+  if (ext === 'avi') {
+    return buffer.subarray(0, 4).toString('ascii') === 'RIFF' && buffer.subarray(8, 12).toString('ascii') === 'AVI ';
+  }
+  if (ext === 'ogv') {
+    return buffer.subarray(0, 4).toString('ascii') === 'OggS';
+  }
+  return true;
+}
+
+async function optimizeVideoWithFfmpeg(
+  buffer: Buffer,
+  originalExt: string
+): Promise<{ buffer: Buffer; ext: string; mimeType: string }> {
+  if (IS_SERVERLESS) {
+    return { buffer, ext: originalExt, mimeType: mimeFromExt(originalExt) };
+  }
+  const stamp = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const tmpIn = path.join(os.tmpdir(), `qevorin_in_${stamp}.${originalExt}`);
+  const tmpOut = path.join(os.tmpdir(), `qevorin_out_${stamp}.mp4`);
+  try {
+    await fs.promises.writeFile(tmpIn, buffer);
+    await new Promise<void>((resolve, reject) => {
+      execFile(
+        'ffmpeg',
+        [
+          '-y',
+          '-i',
+          tmpIn,
+          '-map_metadata',
+          '-1',
+          '-c:v',
+          'libx264',
+          '-profile:v',
+          'main',
+          '-pix_fmt',
+          'yuv420p',
+          '-preset',
+          'veryfast',
+          '-crf',
+          '27',
+          '-maxrate',
+          '1500k',
+          '-bufsize',
+          '3000k',
+          '-vf',
+          "scale='min(720,iw)':'min(1280,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2",
+          '-c:a',
+          'aac',
+          '-b:a',
+          '96k',
+          '-ac',
+          '2',
+          '-movflags',
+          '+faststart',
+          tmpOut,
+        ],
+        { timeout: 120000, maxBuffer: 1024 * 1024 * 4 },
+        (err) => {
+          if (err) return reject(err);
+          resolve();
+        }
+      );
+    });
+    const outBuf = await fs.promises.readFile(tmpOut);
+    if (outBuf.length > 1024 && isValidVideoBuffer(outBuf, 'mp4')) {
+      return { buffer: outBuf, ext: 'mp4', mimeType: 'video/mp4' };
+    }
+  } catch (err) {
+    console.warn('ffmpeg optimization skipped (using original video):', (err as Error)?.message || err);
+  } finally {
+    fs.promises.unlink(tmpIn).catch(() => {});
+    fs.promises.unlink(tmpOut).catch(() => {});
+  }
+  return { buffer, ext: originalExt, mimeType: mimeFromExt(originalExt) };
+}
+
+// 7. Chunked Video Upload Handler (Always validates chunk completeness, size, and video header)
 app.post('/api/upload-video-chunk', async (req: Request, res: Response) => {
   try {
     const db = await requireAdminSession(req, res);
@@ -2102,11 +2194,15 @@ app.post('/api/upload-video-chunk', async (req: Request, res: Response) => {
       (req.query.totalChunks as string) || (req.headers['x-total-chunks'] as string) || (req.body && req.body.totalChunks) || '1',
       10
     );
+    const totalSize = parseInt(
+      (req.query.totalSize as string) || (req.headers['x-total-size'] as string) || (req.body && req.body.totalSize) || '0',
+      10
+    );
     const rawFilename = (req.query.filename as string) || (req.headers['x-filename'] as string) || (req.body && req.body.filename) || 'video.mp4';
     const decodedName = decodeURIComponent(rawFilename);
 
-    if (!uploadId) {
-      return res.status(400).json({ success: false, message: 'معرف الرفع مفقود' });
+    if (!uploadId || Number.isNaN(chunkIndex) || Number.isNaN(totalChunks) || totalChunks < 1 || chunkIndex < 0) {
+      return res.status(400).json({ success: false, message: 'بيانات رفع الفيديو غير صالحة' });
     }
 
     const cleanExt = path.extname(decodedName).replace('.', '').toLowerCase() || 'mp4';
@@ -2131,59 +2227,77 @@ app.post('/api/upload-video-chunk', async (req: Request, res: Response) => {
       });
     }
 
-    if (IS_SERVERLESS) {
-      await saveMediaChunkDb(uploadId, chunkIndex, chunkBuffer);
-      if (chunkIndex >= totalChunks - 1) {
-        const assembled = await assembleMediaChunksDb(uploadId);
-        // Netlify Function response limit is 6MB (~4.5MB binary before base64 overhead in AWS Lambda)
-        if (assembled.length > 4.2 * 1024 * 1024) {
-          return res.status(413).json({
-            success: false,
-            message: 'حجم الفيديو يتجاوز حد الاستضافة السحابية (4.2MB). يرجى استخدام رابط فيديو خارجي (MP4) أو ضغط الفيديو.',
-          });
-        }
-        const finalName = `watch_video_${Date.now()}_${Math.floor(Math.random() * 1000)}.${safeExt}`;
-        await saveMediaAssetDb({
-          filename: finalName,
-          mimeType: mimeFromExt(safeExt),
-          buffer: assembled,
-        });
-        return res.json({
-          success: true,
-          isComplete: true,
-          url: `/uploads/${finalName}`,
-          filename: finalName,
-          size: assembled.length,
-        });
-      }
-      return res.json({
-        success: true,
-        isComplete: false,
-        chunkIndex,
-        totalChunks,
-      });
+    if (!chunkBuffer || chunkBuffer.length === 0) {
+      return res.status(400).json({ success: false, message: `الجزء رقم ${chunkIndex + 1} من الفيديو فارغ` });
     }
 
-    // Local Node disk mode
-    ensureLocalDirs();
-    const tempName = `temp_${uploadId}.${safeExt}`;
-    const tempPath = path.join(UPLOADS_DIR, tempName);
-    if (chunkIndex === 0 && fs.existsSync(tempPath)) {
-      try { fs.unlinkSync(tempPath); } catch {}
-    }
-    fs.appendFileSync(tempPath, chunkBuffer);
+    // Store chunk in PostgreSQL (shared across instances/restarts) whenever DB is available
+    await saveMediaChunkDb(uploadId, chunkIndex, chunkBuffer);
 
     if (chunkIndex >= totalChunks - 1) {
-      const finalName = `watch_video_${Date.now()}_${Math.floor(Math.random() * 1000)}.${safeExt}`;
-      const finalPath = path.join(UPLOADS_DIR, finalName);
-      fs.renameSync(tempPath, finalPath);
-      const stats = fs.statSync(finalPath);
+      const assembledResult = await assembleMediaChunksDb(uploadId, totalChunks);
+      if (assembledResult.missingIndices.length > 0) {
+        return res.status(409).json({
+          success: false,
+          message: `بعض أجزاء الفيديو مفقودة (${assembledResult.missingIndices.map((i) => i + 1).join(', ')}). يرجى إعادة الرفع.`,
+          missingIndices: assembledResult.missingIndices,
+        });
+      }
+
+      const assembled = assembledResult.buffer;
+      if (totalSize > 0 && assembled.length !== totalSize) {
+        return res.status(422).json({
+          success: false,
+          message: 'حجم الفيديو المجمّع غير مطابق للملف الأصلي. يرجى إعادة الرفع.',
+        });
+      }
+
+      if (!isValidVideoBuffer(assembled, safeExt)) {
+        return res.status(422).json({
+          success: false,
+          message: 'ملف الفيديو تالف أو بصيغة غير صالحة للتشغيل. يرجى رفع ملف MP4 سليم.',
+        });
+      }
+
+      if (IS_SERVERLESS && assembled.length > 4.2 * 1024 * 1024) {
+        return res.status(413).json({
+          success: false,
+          message: 'حجم الفيديو يتجاوز حد الاستضافة السحابية (4.2MB). يرجى ضغط الفيديو أو استخدام رابط يوتيوب.',
+        });
+      }
+
+      const optimized = await optimizeVideoWithFfmpeg(assembled, safeExt);
+      const finalName = `watch_video_${Date.now()}_${Math.floor(Math.random() * 1000)}.${optimized.ext}`;
+      const mimeType = optimized.mimeType;
+
+      // Persist to PostgreSQL so videos survive restarts and work across all devices
+      try {
+        await saveMediaAssetDb({
+          filename: finalName,
+          mimeType,
+          buffer: optimized.buffer,
+        });
+      } catch (dbSaveErr) {
+        if (IS_SERVERLESS) {
+          throw dbSaveErr;
+        }
+        console.warn('Video saved locally (DB save skipped):', dbSaveErr);
+      }
+
+      if (!IS_SERVERLESS) {
+        ensureLocalDirs();
+        fs.writeFileSync(path.join(UPLOADS_DIR, finalName), optimized.buffer);
+      }
+
+      setMediaCacheEntry(finalName, mimeType, optimized.buffer);
+
       return res.json({
         success: true,
         isComplete: true,
         url: `/uploads/${finalName}`,
         filename: finalName,
-        size: stats.size,
+        size: optimized.buffer.length,
+        originalSize: assembled.length,
       });
     }
 
@@ -2227,31 +2341,45 @@ app.post('/api/upload-video', async (req: Request, res: Response) => {
       return res.status(400).json({ success: false, message: 'ملف الفيديو فارغ' });
     }
 
-    if (IS_SERVERLESS && buffer.length > 4.2 * 1024 * 1024) {
-      return res.status(413).json({
+    if (!isValidVideoBuffer(buffer, safeExt)) {
+      return res.status(422).json({
         success: false,
-        message: 'حجم الفيديو يتجاوز حد الاستضافة السحابية (4.2MB). يرجى استخدام رابط فيديو خارجي.',
+        message: 'ملف الفيديو تالف أو بصيغة غير صالحة للتشغيل. يرجى رفع ملف MP4 سليم.',
       });
     }
 
+    if (IS_SERVERLESS && buffer.length > 4.2 * 1024 * 1024) {
+      return res.status(413).json({
+        success: false,
+        message: 'حجم الفيديو يتجاوز حد الاستضافة السحابية (4.2MB). يرجى ضغط الفيديو أو استخدام رابط يوتيوب.',
+      });
+    }
+
+    const optimized = await optimizeVideoWithFfmpeg(buffer, safeExt);
+    const finalName = `watch_video_${Date.now()}_${Math.floor(Math.random() * 1000)}.${optimized.ext}`;
+    const mimeType = optimized.mimeType;
+
     await saveMediaAssetDb({
-      filename: safeName,
-      mimeType: mimeFromExt(safeExt),
-      buffer,
+      filename: finalName,
+      mimeType,
+      buffer: optimized.buffer,
     });
 
     if (!IS_SERVERLESS) {
       try {
         ensureLocalDirs();
-        fs.writeFileSync(path.join(UPLOADS_DIR, safeName), buffer);
+        fs.writeFileSync(path.join(UPLOADS_DIR, finalName), optimized.buffer);
       } catch {}
     }
 
+    setMediaCacheEntry(finalName, mimeType, optimized.buffer);
+
     return res.json({
       success: true,
-      url: `/uploads/${safeName}`,
-      filename: safeName,
-      size: buffer.length,
+      url: `/uploads/${finalName}`,
+      filename: finalName,
+      size: optimized.buffer.length,
+      originalSize: buffer.length,
       type: 'video',
     });
   } catch (error) {
@@ -2376,6 +2504,21 @@ function setMediaCacheEntry(filename: string, mimeType: string, buffer: Buffer) 
   mediaMemoryCacheBytes += buffer.length;
 }
 
+const MAX_RANGE_CHUNK_BYTES = 2 * 1024 * 1024; // 2MB per 206 chunk — safely under Cloud Run 32MB response limit
+
+function resolveRangeBounds(range: string, total: number): { start: number; end: number } | null {
+  const parts = range.replace(/bytes=/, '').split('-');
+  const start = parts[0] ? parseInt(parts[0], 10) : 0;
+  let end = parts[1] ? Math.min(total - 1, parseInt(parts[1], 10)) : total - 1;
+  if (Number.isNaN(start) || Number.isNaN(end) || start > end || start >= total || start < 0) {
+    return null;
+  }
+  if (end - start + 1 > MAX_RANGE_CHUNK_BYTES) {
+    end = Math.min(total - 1, start + MAX_RANGE_CHUNK_BYTES - 1);
+  }
+  return { start, end };
+}
+
 function sendBufferWithRange(req: Request, res: Response, buffer: Buffer, mimeType: string) {
   const total = buffer.length;
   res.setHeader('Content-Type', mimeType);
@@ -2384,16 +2527,25 @@ function sendBufferWithRange(req: Request, res: Response, buffer: Buffer, mimeTy
 
   const range = req.headers.range;
   if (range && range.startsWith('bytes=')) {
-    const parts = range.replace(/bytes=/, '').split('-');
-    const start = parts[0] ? parseInt(parts[0], 10) : 0;
-    const end = parts[1] ? Math.min(total - 1, parseInt(parts[1], 10)) : total - 1;
-    if (Number.isNaN(start) || Number.isNaN(end) || start > end || start >= total) {
+    const bounds = resolveRangeBounds(range, total);
+    if (!bounds) {
       res.setHeader('Content-Range', `bytes */${total}`);
       return res.status(416).end();
     }
-    const chunk = buffer.subarray(start, end + 1);
+    const chunk = buffer.subarray(bounds.start, bounds.end + 1);
     res.status(206);
-    res.setHeader('Content-Range', `bytes ${start}-${end}/${total}`);
+    res.setHeader('Content-Range', `bytes ${bounds.start}-${bounds.end}/${total}`);
+    res.setHeader('Content-Length', chunk.length);
+    if (req.method === 'HEAD') return res.end();
+    return res.send(chunk);
+  }
+
+  // Cap un-ranged requests for large videos so proxies never reject responses > 32MB
+  if (mimeType.startsWith('video/') && total > MAX_RANGE_CHUNK_BYTES) {
+    const end = MAX_RANGE_CHUNK_BYTES - 1;
+    const chunk = buffer.subarray(0, end + 1);
+    res.status(206);
+    res.setHeader('Content-Range', `bytes 0-${end}/${total}`);
     res.setHeader('Content-Length', chunk.length);
     if (req.method === 'HEAD') return res.end();
     return res.send(chunk);
@@ -2402,6 +2554,43 @@ function sendBufferWithRange(req: Request, res: Response, buffer: Buffer, mimeTy
   res.setHeader('Content-Length', total);
   if (req.method === 'HEAD') return res.end();
   return res.send(buffer);
+}
+
+function sendFileWithRange(req: Request, res: Response, filePath: string, total: number, mimeType: string) {
+  res.setHeader('Content-Type', mimeType);
+  res.setHeader('Accept-Ranges', 'bytes');
+  res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+
+  const range = req.headers.range;
+  if (range && range.startsWith('bytes=')) {
+    const bounds = resolveRangeBounds(range, total);
+    if (!bounds) {
+      res.setHeader('Content-Range', `bytes */${total}`);
+      return res.status(416).end();
+    }
+    res.status(206);
+    res.setHeader('Content-Range', `bytes ${bounds.start}-${bounds.end}/${total}`);
+    res.setHeader('Content-Length', bounds.end - bounds.start + 1);
+    if (req.method === 'HEAD') return res.end();
+    const stream = fs.createReadStream(filePath, { start: bounds.start, end: bounds.end });
+    stream.on('error', () => { if (!res.headersSent) res.status(500).end(); else res.end(); });
+    return stream.pipe(res);
+  }
+
+  if (mimeType.startsWith('video/') && total > MAX_RANGE_CHUNK_BYTES) {
+    const end = MAX_RANGE_CHUNK_BYTES - 1;
+    res.status(206);
+    res.setHeader('Content-Range', `bytes 0-${end}/${total}`);
+    res.setHeader('Content-Length', end + 1);
+    if (req.method === 'HEAD') return res.end();
+    const stream = fs.createReadStream(filePath, { start: 0, end });
+    stream.on('error', () => { if (!res.headersSent) res.status(500).end(); else res.end(); });
+    return stream.pipe(res);
+  }
+
+  res.setHeader('Content-Length', total);
+  if (req.method === 'HEAD') return res.end();
+  return res.sendFile(filePath);
 }
 
 // Delete uploaded file (Admin only)
@@ -2445,9 +2634,16 @@ app.use('/uploads', async (req: Request, res: Response) => {
 
   if (!IS_SERVERLESS) {
     const filePath = path.join(UPLOADS_DIR, safeName);
-    if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
-      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
-      return res.sendFile(filePath);
+    if (fs.existsSync(filePath)) {
+      const st = fs.statSync(filePath);
+      if (st.isFile()) {
+        const ext = path.extname(safeName).replace('.', '').toLowerCase();
+        if (['mp4', 'webm', 'mov', 'm4v', 'avi', 'mkv', 'ogv'].includes(ext)) {
+          return sendFileWithRange(req, res, filePath, st.size, mimeFromExt(ext));
+        }
+        res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+        return res.sendFile(filePath);
+      }
     }
   }
 

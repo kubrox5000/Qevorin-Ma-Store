@@ -10,8 +10,6 @@ import {
 } from 'lucide-react';
 import { WatchVideo } from '../types';
 import {
-  cacheVideoFile,
-  getCachedVideoBlobUrl,
   extractVideoMetadata,
   getYouTubeEmbedUrl,
   getYouTubeThumbnailUrl,
@@ -26,24 +24,14 @@ interface VideoUploaderProps {
   onUploadingChange?: (isUploading: boolean) => void;
 }
 
-// Dedicated preview player that resolves YouTube embeds or IndexedDB blob URLs
+// Dedicated preview player that plays the real server URL or YouTube embed directly
 const VideoPlayerItem: React.FC<{ vid: WatchVideo }> = ({ vid }) => {
   const youtubeEmbed = getYouTubeEmbedUrl(vid.url);
-  const [playUrl, setPlayUrl] = useState<string>(vid.url);
+  const [hasError, setHasError] = useState(false);
 
   React.useEffect(() => {
-    setPlayUrl(vid.url);
-    if (youtubeEmbed) return;
-    let isMounted = true;
-    getCachedVideoBlobUrl(vid.url).then((blobUrl) => {
-      if (isMounted && blobUrl) {
-        setPlayUrl(blobUrl);
-      }
-    });
-    return () => {
-      isMounted = false;
-    };
-  }, [vid.url, youtubeEmbed]);
+    setHasError(false);
+  }, [vid.url]);
 
   return (
     <div className="relative aspect-video w-full rounded-xl overflow-hidden bg-black flex items-center justify-center border border-white/10 group">
@@ -55,14 +43,22 @@ const VideoPlayerItem: React.FC<{ vid: WatchVideo }> = ({ vid }) => {
           allowFullScreen
           className="w-full h-full border-0"
         />
+      ) : hasError ? (
+        <div className="w-full h-full flex flex-col items-center justify-center gap-2 p-4 text-center bg-[#11131a] text-rose-300">
+          <AlertCircle className="w-6 h-6 text-rose-400" />
+          <p className="text-[11px] font-bold leading-relaxed">
+            ملف الفيديو تالف أو غير مكتمل — يرجى حذفه وإعادة رفعه.
+          </p>
+        </div>
       ) : (
         <video
-          key={playUrl}
-          src={playUrl}
-          poster={vid.poster}
+          key={vid.url}
+          src={vid.url}
+          poster={vid.poster || undefined}
           controls
           playsInline
           preload="metadata"
+          onError={() => setHasError(true)}
           className="w-full h-full object-contain bg-black"
         />
       )}
@@ -126,12 +122,9 @@ export const VideoUploader: React.FC<VideoUploaderProps> = ({
       // 1. Extract real snapshot from user's video frame, exact duration, and aspect ratio
       const metadata = await extractVideoMetadata(file);
 
-      const CHUNK_SIZE = 2.5 * 1024 * 1024; // 2.5MB per chunk (strictly safe under Cloud Run 32MB limit)
+      const CHUNK_SIZE = 750 * 1024; // 750KB per chunk (~1MB base64) — fast and reliable on mobile & Neon DB
       const totalChunks = Math.max(1, Math.ceil(file.size / CHUNK_SIZE));
       const uploadId = `vup_${Date.now()}_${Math.floor(Math.random() * 10000)}`;
-
-      // Cache file locally in IndexedDB under uploadId
-      await cacheVideoFile(uploadId, file);
 
       let finalVideoUrl: string | null = null;
 
@@ -145,8 +138,9 @@ export const VideoUploader: React.FC<VideoUploaderProps> = ({
           try {
             const resp = await new Promise<any>((resolve, reject) => {
               const xhr = new XMLHttpRequest();
-              const url = `/api/upload-video-chunk?uploadId=${encodeURIComponent(uploadId)}&chunkIndex=${chunkIndex}&totalChunks=${totalChunks}&filename=${encodeURIComponent(file.name)}`;
+              const url = `/api/upload-video-chunk?uploadId=${encodeURIComponent(uploadId)}&chunkIndex=${chunkIndex}&totalChunks=${totalChunks}&totalSize=${file.size}&filename=${encodeURIComponent(file.name)}`;
               xhr.open('POST', url);
+              xhr.timeout = chunkIndex >= totalChunks - 1 ? 150000 : 45000;
               const adminToken = localStorage.getItem('noblewatch_admin_token');
               if (adminToken) {
                 xhr.setRequestHeader('Authorization', `Bearer ${adminToken}`);
@@ -155,30 +149,44 @@ export const VideoUploader: React.FC<VideoUploaderProps> = ({
               xhr.setRequestHeader('X-Upload-Id', uploadId);
               xhr.setRequestHeader('X-Chunk-Index', String(chunkIndex));
               xhr.setRequestHeader('X-Total-Chunks', String(totalChunks));
+              xhr.setRequestHeader('X-Total-Size', String(file.size));
               xhr.setRequestHeader('X-Filename', encodeURIComponent(file.name));
 
               xhr.onload = () => {
                 if (xhr.status >= 200 && xhr.status < 300) {
                   try {
                     const data = JSON.parse(xhr.responseText);
+                    if (data && data.success === false) {
+                      return reject(new Error(data.message || `Server returned ${xhr.status}`));
+                    }
                     resolve(data);
                   } catch (e) {
                     reject(e);
                   }
                 } else {
-                  reject(new Error(`Server returned ${xhr.status}`));
+                  let errMsg = `Server returned ${xhr.status}`;
+                  try {
+                    const parsed = JSON.parse(xhr.responseText);
+                    if (parsed?.message) errMsg = parsed.message;
+                  } catch {}
+                  const err = new Error(errMsg) as Error & { status?: number };
+                  err.status = xhr.status;
+                  reject(err);
                 }
               };
 
-              xhr.onerror = () => reject(new Error('Network error on chunk'));
-              xhr.ontimeout = () => reject(new Error('Timeout on chunk'));
+              xhr.onerror = () => reject(new Error('تعذر الاتصال بالخادم أثناء رفع الفيديو'));
+              xhr.ontimeout = () => reject(new Error('انتهت مهلة رفع جزء من الفيديو'));
               xhr.send(chunkBlob);
             });
 
             return resp;
-          } catch (err) {
+          } catch (err: any) {
+            if (err?.status === 413 || err?.status === 422 || err?.status === 409) {
+              throw err;
+            }
             if (attempt === 3) throw err;
-            await new Promise((r) => setTimeout(r, 600));
+            await new Promise((r) => setTimeout(r, 700 * attempt));
           }
         }
       };
@@ -187,7 +195,11 @@ export const VideoUploader: React.FC<VideoUploaderProps> = ({
       for (let i = 0; i < totalChunks; i++) {
         const percent = Math.min(99, Math.round(((i + 1) / totalChunks) * 100));
         setUploadProgress(percent);
-        setUploadProgressText(`جاري رفع الفيديو... ${percent}% (الجزء ${i + 1} من ${totalChunks})`);
+        setUploadProgressText(
+          i >= totalChunks - 1
+            ? `جاري ضغط وتحسين الفيديو للتشغيل السريع على الهاتف...`
+            : `جاري رفع الفيديو... ${percent}% (الجزء ${i + 1} من ${totalChunks})`
+        );
 
         const result = await uploadChunk(i);
         if (result && result.isComplete && result.url) {
@@ -196,9 +208,6 @@ export const VideoUploader: React.FC<VideoUploaderProps> = ({
       }
 
       if (finalVideoUrl) {
-        // Cache file locally in IndexedDB under final server URL
-        await cacheVideoFile(finalVideoUrl, file);
-
         const cleanTitle = file.name
           .replace(/\.[^/.]+$/, '')
           .replace(/[-_]/g, ' ')
@@ -225,6 +234,7 @@ export const VideoUploader: React.FC<VideoUploaderProps> = ({
       const fallbackUrl = await new Promise<string | null>((resolve) => {
         const xhr = new XMLHttpRequest();
         xhr.open('POST', `/api/upload-video?filename=${encodeURIComponent(file.name)}`);
+        xhr.timeout = 60000;
         const adminToken = localStorage.getItem('noblewatch_admin_token');
         if (adminToken) {
           xhr.setRequestHeader('Authorization', `Bearer ${adminToken}`);
@@ -240,12 +250,11 @@ export const VideoUploader: React.FC<VideoUploaderProps> = ({
           resolve(null);
         };
         xhr.onerror = () => resolve(null);
+        xhr.ontimeout = () => resolve(null);
         xhr.send(file);
       });
 
       if (fallbackUrl) {
-        await cacheVideoFile(fallbackUrl, file);
-
         const cleanTitle = file.name
           .replace(/\.[^/.]+$/, '')
           .replace(/[-_]/g, ' ')

@@ -2210,63 +2210,76 @@ export async function saveMediaChunkDb(
     map.set(chunkIndex, buffer);
     return;
   }
-  try {
-    await ensureDatabaseSchema();
-    const id = `${uploadId}:${chunkIndex}`;
-    const dataBase64 = buffer.toString('base64');
-    await db
-      .insert(mediaChunksTable)
-      .values({
-        id,
-        uploadId,
-        chunkIndex,
-        dataBase64,
-      })
-      .onConflictDoUpdate({
-        target: mediaChunksTable.id,
-        set: { dataBase64 },
-      });
-  } catch (error) {
-    markDatabaseUnavailable(error);
-    let map = memoryMediaChunks.get(uploadId);
-    if (!map) {
-      map = new Map<number, Buffer>();
-      memoryMediaChunks.set(uploadId, map);
-    }
-    map.set(chunkIndex, buffer);
-  }
+  await ensureDatabaseSchema();
+  const id = `${uploadId}:${chunkIndex}`;
+  const dataBase64 = buffer.toString('base64');
+  await db
+    .insert(mediaChunksTable)
+    .values({
+      id,
+      uploadId,
+      chunkIndex,
+      dataBase64,
+    })
+    .onConflictDoUpdate({
+      target: mediaChunksTable.id,
+      set: { dataBase64 },
+    });
 }
 
-export async function assembleMediaChunksDb(uploadId: string): Promise<Buffer> {
+export async function assembleMediaChunksDb(
+  uploadId: string,
+  expectedTotalChunks?: number
+): Promise<{ buffer: Buffer; receivedIndices: number[]; missingIndices: number[] }> {
+  const validateAndBuild = (entries: Array<{ chunkIndex: number; buffer: Buffer }>) => {
+    const sorted = [...entries].sort((a, b) => a.chunkIndex - b.chunkIndex);
+    const receivedSet = new Set(sorted.map((e) => e.chunkIndex));
+    const missingIndices: number[] = [];
+    if (expectedTotalChunks && expectedTotalChunks > 0) {
+      for (let i = 0; i < expectedTotalChunks; i++) {
+        if (!receivedSet.has(i)) missingIndices.push(i);
+      }
+    }
+    return {
+      buffer: missingIndices.length === 0 ? Buffer.concat(sorted.map((e) => e.buffer)) : Buffer.alloc(0),
+      receivedIndices: sorted.map((e) => e.chunkIndex),
+      missingIndices,
+    };
+  };
+
   if (!isDatabaseAvailable()) {
     const map = memoryMediaChunks.get(uploadId);
-    if (!map) return Buffer.alloc(0);
-    const buffers = Array.from(map.entries())
-      .sort((a, b) => a[0] - b[0])
-      .map((e) => e[1]);
-    memoryMediaChunks.delete(uploadId);
-    return Buffer.concat(buffers);
+    if (!map) {
+      const missingIndices = expectedTotalChunks
+        ? Array.from({ length: expectedTotalChunks }, (_, i) => i)
+        : [];
+      return { buffer: Buffer.alloc(0), receivedIndices: [], missingIndices };
+    }
+    const result = validateAndBuild(
+      Array.from(map.entries()).map(([chunkIndex, buffer]) => ({ chunkIndex, buffer }))
+    );
+    if (result.missingIndices.length === 0) {
+      memoryMediaChunks.delete(uploadId);
+    }
+    return result;
   }
-  try {
-    await ensureDatabaseSchema();
-    const chunks = await db
-      .select()
-      .from(mediaChunksTable)
-      .where(eq(mediaChunksTable.uploadId, uploadId))
-      .orderBy(asc(mediaChunksTable.chunkIndex));
 
-    const buffers = chunks.map((c) => Buffer.from(c.dataBase64, 'base64'));
+  await ensureDatabaseSchema();
+  const chunks = await db
+    .select()
+    .from(mediaChunksTable)
+    .where(eq(mediaChunksTable.uploadId, uploadId))
+    .orderBy(asc(mediaChunksTable.chunkIndex));
+
+  const result = validateAndBuild(
+    chunks.map((c) => ({
+      chunkIndex: c.chunkIndex,
+      buffer: Buffer.from(c.dataBase64, 'base64'),
+    }))
+  );
+  if (result.missingIndices.length === 0) {
     await db.delete(mediaChunksTable).where(eq(mediaChunksTable.uploadId, uploadId));
-    return Buffer.concat(buffers);
-  } catch (error) {
-    markDatabaseUnavailable(error);
-    const map = memoryMediaChunks.get(uploadId);
-    if (!map) return Buffer.alloc(0);
-    const buffers = Array.from(map.entries())
-      .sort((a, b) => a[0] - b[0])
-      .map((e) => e[1]);
-    memoryMediaChunks.delete(uploadId);
-    return Buffer.concat(buffers);
   }
+  return result;
 }
 

@@ -190,7 +190,7 @@ export function isYouTubeShortsUrl(rawUrl: string): boolean {
 export function getYouTubeEmbedUrl(rawUrl: string): string | null {
   const id = extractYouTubeVideoId(rawUrl);
   if (!id) return null;
-  return `https://www.youtube.com/embed/${id}?rel=0&modestbranding=1`;
+  return `https://www.youtube.com/embed/${id}?rel=0&modestbranding=1&playsinline=1`;
 }
 
 export function getYouTubeThumbnailUrl(rawUrl: string): string | null {
