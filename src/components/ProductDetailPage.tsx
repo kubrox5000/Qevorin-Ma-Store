@@ -550,71 +550,102 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ product, o
                           type="button"
                           aria-pressed={isSelected}
                           onClick={() => setQuantity(tier.quantity)}
-                          className={`relative p-3.5 rounded-xl border-2 transition-all duration-200 cursor-pointer flex flex-col justify-between ${
-                            isFr ? 'text-left' : 'text-right'
-                          } ${
+                          style={
                             isSelected
-                              ? 'bg-gradient-to-br from-emerald-50 via-white to-emerald-50/80 border-emerald-600 shadow-md ring-2 ring-emerald-500/25 scale-[1.01]'
-                              : 'bg-white/70 border-gray-200 opacity-80 hover:opacity-100 hover:border-gray-300 hover:bg-white'
-                          }`}
+                              ? {
+                                  backgroundColor: '#ecfdf5',
+                                  borderColor: '#059669',
+                                  boxShadow: '0 0 0 3px rgba(16, 185, 129, 0.22), 0 6px 14px -4px rgba(5, 150, 105, 0.25)',
+                                }
+                              : {
+                                  backgroundColor: '#ffffff',
+                                  borderColor: '#e5e7eb',
+                                }
+                          }
+                          className={`relative p-3.5 rounded-xl border-2 appearance-none transition-all duration-200 cursor-pointer flex flex-col justify-between ${
+                            isFr ? 'text-left' : 'text-right'
+                          } ${isSelected ? 'scale-[1.01]' : 'opacity-85 hover:opacity-100'}`}
                         >
                           {tier.badge && (
                             <div className={`absolute -top-2.5 ${isFr ? 'right-2.5' : 'left-2.5'}`}>
-                              <span className="px-2 py-0.5 rounded-full text-[9px] font-black shadow-xs bg-[#c5a869] text-black">
+                              <span
+                                className="px-2 py-0.5 rounded-full text-[9px] font-black shadow-xs"
+                                style={{ backgroundColor: '#c5a869', color: '#000000' }}
+                              >
                                 {localizeTierBadge(tier.badge, lang)}
                               </span>
                             </div>
                           )}
 
-                          <div>
+                          <div className="w-full min-w-0">
                             <div className="flex items-center justify-between gap-2">
                               <span
-                                className={`text-sm font-black ${
-                                  isSelected ? 'text-emerald-900' : 'text-gray-800'
-                                }`}
+                                className="text-sm font-black"
+                                style={{ color: isSelected ? '#064e3b' : '#1f2937' }}
                               >
                                 {tier.label}
                               </span>
                               <span
-                                className={`w-6 h-6 rounded-full border-2 flex items-center justify-center flex-shrink-0 transition-all ${
+                                className="w-6 h-6 min-w-[24px] min-h-[24px] rounded-full border-2 flex items-center justify-center shrink-0 relative z-10 transition-all"
+                                style={
                                   isSelected
-                                    ? 'border-emerald-600 bg-emerald-600 text-white shadow-sm'
-                                    : 'border-gray-300 bg-white'
-                                }`}
+                                    ? {
+                                        backgroundColor: '#059669',
+                                        borderColor: '#059669',
+                                        color: '#ffffff',
+                                      }
+                                    : {
+                                        backgroundColor: '#ffffff',
+                                        borderColor: '#cbd5e1',
+                                      }
+                                }
+                                aria-hidden="true"
                               >
-                                {isSelected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                                {isSelected && (
+                                  <Check
+                                    size={14}
+                                    strokeWidth={3.2}
+                                    color="#ffffff"
+                                    className="w-3.5 h-3.5 block shrink-0"
+                                  />
+                                )}
                               </span>
                             </div>
                             <p
                               className={`text-[11px] line-clamp-1 mt-0.5 ${
-                                isSelected ? 'text-emerald-800/80 font-semibold' : 'text-gray-500'
+                                isSelected ? 'font-semibold' : ''
                               }`}
+                              style={{ color: isSelected ? '#065f46' : '#6b7280' }}
                             >
                               {tier.subLabel}
                             </p>
                           </div>
 
                           <div
-                            className={`mt-2.5 pt-2 border-t ${
-                              isSelected ? 'border-emerald-200' : 'border-gray-100'
-                            }`}
+                            className="mt-2.5 pt-2 border-t w-full min-w-0"
+                            style={{ borderColor: isSelected ? '#a7f3d0' : '#f3f4f6' }}
                           >
                             <div className="flex items-baseline justify-between gap-1.5">
                               <span
-                                className={`text-base font-black ${
-                                  isSelected ? 'text-emerald-900' : 'text-gray-900'
-                                }`}
+                                className="text-base font-black"
+                                style={{ color: isSelected ? '#064e3b' : '#111827' }}
                               >
                                 {formatPrice(tier.totalPrice, lang)}
                               </span>
                               {tier.quantity > 1 && (
-                                <span className="text-[11px] text-gray-400 line-through">
+                                <span
+                                  className="text-[11px] line-through"
+                                  style={{ color: '#9ca3af' }}
+                                >
                                   {formatPrice(tierOffers[0].totalPrice * tier.quantity, lang)}
                                 </span>
                               )}
                             </div>
                             {tier.quantity > 1 && (
-                              <span className="block text-[10px] text-emerald-800 font-bold mt-0.5">
+                              <span
+                                className="block text-[10px] font-bold mt-0.5"
+                                style={{ color: '#065f46' }}
+                              >
                                 {isFr
                                   ? `(${formatPrice(tier.unitPrice, lang)} / pièce)`
                                   : `(${formatPrice(tier.unitPrice, lang)} للقطعة)`}
@@ -623,12 +654,25 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ product, o
 
                             <div className="mt-2 flex items-center justify-between">
                               {isSelected ? (
-                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-black shadow-xs">
-                                  <Check className="w-3 h-3 stroke-[3]" />
-                                  <span>{isFr ? 'Pack sélectionné' : 'تم اختيار هذه الباقة'}</span>
+                                <span
+                                  className="relative z-10 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-black shadow-xs"
+                                  style={{ backgroundColor: '#059669', color: '#ffffff' }}
+                                >
+                                  <Check
+                                    size={12}
+                                    strokeWidth={3.2}
+                                    color="#ffffff"
+                                    className="w-3 h-3 block shrink-0"
+                                  />
+                                  <span style={{ color: '#ffffff' }}>
+                                    {isFr ? 'Pack sélectionné' : 'تم اختيار هذه الباقة'}
+                                  </span>
                                 </span>
                               ) : (
-                                <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-gray-100 text-gray-500 text-[10px] font-bold">
+                                <span
+                                  className="inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-bold"
+                                  style={{ backgroundColor: '#f3f4f6', color: '#6b7280' }}
+                                >
                                   {isFr ? 'Choisir ce pack' : 'اضغط للاختيار'}
                                 </span>
                               )}
@@ -645,18 +689,40 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ product, o
                       tierOffers.find((t) => t.quantity === quantity) || tierOffers[0];
                     if (!activeTier) return null;
                     return (
-                      <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-emerald-600/10 border border-emerald-500/30 text-xs">
-                        <span className="flex items-center gap-1.5 font-black text-emerald-900">
-                          <span className="w-4 h-4 rounded-full bg-emerald-600 text-white flex items-center justify-center flex-shrink-0">
-                            <Check className="w-2.5 h-2.5 stroke-[3]" />
+                      <div
+                        className="flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl border text-xs w-full min-w-0"
+                        style={{
+                          backgroundColor: '#ecfdf5',
+                          borderColor: '#34d399',
+                          color: '#064e3b',
+                        }}
+                      >
+                        <span
+                          className="flex items-center gap-2 font-black min-w-0"
+                          style={{ color: '#064e3b' }}
+                        >
+                          <span
+                            className="w-5 h-5 min-w-[20px] min-h-[20px] rounded-full flex items-center justify-center shrink-0"
+                            style={{ backgroundColor: '#059669', color: '#ffffff' }}
+                            aria-hidden="true"
+                          >
+                            <Check
+                              size={12}
+                              strokeWidth={3.2}
+                              color="#ffffff"
+                              className="w-3 h-3 block shrink-0"
+                            />
                           </span>
-                          <span>
+                          <span className="truncate" style={{ color: '#064e3b' }}>
                             {isFr
                               ? `Pack choisi : ${activeTier.label}`
                               : `الباقة المختارة حالياً: ${activeTier.label}`}
                           </span>
                         </span>
-                        <span className="font-black text-emerald-900 whitespace-nowrap">
+                        <span
+                          className="font-black whitespace-nowrap shrink-0"
+                          style={{ color: '#064e3b' }}
+                        >
                           {formatPrice(activeTier.totalPrice, lang)}
                         </span>
                       </div>

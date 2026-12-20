@@ -743,24 +743,49 @@ export const ProductVideoSection: React.FC = () => {
                             type="button"
                             aria-pressed={isSelected}
                             onClick={() => setSelectedQuantity(t.quantity)}
-                            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 border-2 ${
+                            style={
                               isSelected
-                                ? 'bg-emerald-600 text-white font-black border-emerald-400 shadow-lg ring-2 ring-emerald-500/35 scale-[1.03]'
-                                : 'bg-white/10 text-gray-200 hover:bg-white/15 border-white/15 opacity-80 hover:opacity-100'
+                                ? {
+                                    backgroundColor: '#059669',
+                                    borderColor: '#34d399',
+                                    color: '#ffffff',
+                                    boxShadow: '0 0 0 2px rgba(16, 185, 129, 0.35)',
+                                  }
+                                : {
+                                    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+                                    borderColor: 'rgba(255, 255, 255, 0.15)',
+                                    color: '#e5e7eb',
+                                  }
+                            }
+                            className={`px-3 py-1.5 rounded-xl text-xs appearance-none transition-all cursor-pointer flex items-center gap-1.5 border-2 ${
+                              isSelected ? 'font-black scale-[1.03]' : 'font-bold opacity-80 hover:opacity-100'
                             }`}
                           >
-                            {isSelected && <CheckCircle2 className="w-3.5 h-3.5 flex-shrink-0" />}
+                            {isSelected && (
+                              <CheckCircle2
+                                size={14}
+                                strokeWidth={2.5}
+                                color="#ffffff"
+                                className="w-3.5 h-3.5 block shrink-0"
+                              />
+                            )}
                             <span>{t.label}</span>
                             <span className="font-mono text-[11px] opacity-90">
                               ({formatPrice(t.totalPrice, lang)})
                             </span>
                             {isSelected && (
-                              <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-white/20 text-white font-black">
+                              <span
+                                className="text-[9px] px-1.5 py-0.5 rounded-full font-black"
+                                style={{ backgroundColor: 'rgba(255,255,255,0.22)', color: '#ffffff' }}
+                              >
                                 {isFr ? 'Choisi' : 'تم الاختيار'}
                               </span>
                             )}
                             {t.badge && !isSelected && (
-                              <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-[#c5a869]/90 text-black font-black">
+                              <span
+                                className="text-[9px] px-1.5 py-0.5 rounded-full font-black"
+                                style={{ backgroundColor: '#c5a869', color: '#000000' }}
+                              >
                                 {t.badge}
                               </span>
                             )}
