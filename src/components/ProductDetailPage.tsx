@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   ShieldCheck,
   Truck,
@@ -21,6 +21,9 @@ import {
   Loader2,
   X,
   Film,
+  Images,
+  ChevronRight,
+  ChevronLeft,
 } from 'lucide-react';
 import { Product, WatchVideo } from '../types';
 import {
@@ -113,6 +116,8 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ product, o
   const [quantity, setQuantity] = useState(1);
   const [multiColors, setMultiColors] = useState<string[]>([]);
   const [isZoomed, setIsZoomed] = useState(false);
+  const [stripLightboxIndex, setStripLightboxIndex] = useState<number | null>(null);
+  const imageStripRef = useRef<HTMLDivElement | null>(null);
 
   // Admin inline exclusive features management
   const [editingFeatureIdx, setEditingFeatureIdx] = useState<number | null>(null);
@@ -137,8 +142,49 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ product, o
   useEffect(() => {
     trackPixelViewContent(product);
     setIsManagingVideos(false);
+    setStripLightboxIndex(null);
     setDraftVideos(Array.isArray(product.videos) ? product.videos : []);
   }, [product.id]);
+
+  const productImages = useMemo(
+    () => (Array.isArray(product.images) ? product.images.filter(Boolean) : []),
+    [product.images]
+  );
+
+  useEffect(() => {
+    if (stripLightboxIndex === null) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setStripLightboxIndex(null);
+      } else if (e.key === 'ArrowRight' && productImages.length > 1) {
+        setStripLightboxIndex((prev) => {
+          if (prev === null) return null;
+          return isFr
+            ? (prev + 1) % productImages.length
+            : (prev - 1 + productImages.length) % productImages.length;
+        });
+      } else if (e.key === 'ArrowLeft' && productImages.length > 1) {
+        setStripLightboxIndex((prev) => {
+          if (prev === null) return null;
+          return isFr
+            ? (prev - 1 + productImages.length) % productImages.length
+            : (prev + 1) % productImages.length;
+        });
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [stripLightboxIndex, productImages.length, isFr]);
+
+  const scrollImageStrip = (direction: 'prev' | 'next') => {
+    const el = imageStripRef.current;
+    if (!el) return;
+    const step = Math.max(260, Math.round(el.clientWidth * 0.75));
+    const delta = isFr
+      ? direction === 'next' ? step : -step
+      : direction === 'next' ? -step : step;
+    el.scrollBy({ left: delta, behavior: 'smooth' });
+  };
 
   const handleOpenVideoManager = () => {
     setDraftVideos(Array.isArray(product.videos) ? product.videos : []);
@@ -278,7 +324,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ product, o
   };
 
   return (
-    <div className="min-h-screen bg-[#f8f9fb] text-gray-900 pb-24">
+    <div className="min-h-screen bg-[#f8f9fb] text-gray-900 pb-24 overflow-x-clip">
       {/* Breadcrumbs Navigation */}
       <div className="bg-white border-b border-gray-200 py-3">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between text-xs text-gray-500">
@@ -318,7 +364,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ product, o
         {/* ================= SECTION 1 & 2: PRIMARY INFO & PHOTO GALLERY ================= */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12">
           {/* Gallery Column */}
-          <div className="lg:col-span-7 space-y-4">
+          <div className="lg:col-span-7 min-w-0 space-y-4">
             {/* Main Stage Image with Zoom */}
             <div
               className="relative w-full aspect-square sm:aspect-[4/3] lg:aspect-square rounded-2xl bg-white border border-gray-200 overflow-hidden group shadow-md flex items-center justify-center p-4 cursor-zoom-in"
@@ -388,7 +434,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ product, o
           </div>
 
           {/* Product Primary Details Column */}
-          <div className={`lg:col-span-5 space-y-6 ${isFr ? 'text-left' : 'text-right'}`}>
+          <div className={`lg:col-span-5 min-w-0 space-y-6 ${isFr ? 'text-left' : 'text-right'}`}>
             {/* Title */}
             <div>
               <h1 className="text-2xl sm:text-3xl font-black text-gray-900 leading-tight">
@@ -417,12 +463,12 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ product, o
 
               {/* Fast Reassurance */}
               <div className="mt-3 pt-3 border-t border-[#c5a869]/20 flex flex-col items-start gap-2.5 text-xs font-semibold">
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-emerald-500/10 text-emerald-800 border border-emerald-500/30 text-xs font-bold whitespace-nowrap shadow-2xs">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-emerald-500/10 text-emerald-800 border border-emerald-500/30 text-xs font-bold max-w-full shadow-2xs">
                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
                   <span>{isFr ? 'Vérifiez votre produit avant de payer' : 'افحص منتجك قبل أن تدفع'}</span>
                 </span>
 
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-emerald-500/10 text-emerald-800 border border-emerald-500/30 text-xs font-bold whitespace-nowrap shadow-2xs">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-emerald-500/10 text-emerald-800 border border-emerald-500/30 text-xs font-bold max-w-full shadow-2xs">
                   <Truck className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
                   <span>{isFr ? 'Livraison gratuite 0 DH' : 'توصيل مجاني 0 درهم'}</span>
                 </span>
@@ -502,17 +548,18 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ product, o
                         <button
                           key={tier.quantity}
                           type="button"
+                          aria-pressed={isSelected}
                           onClick={() => setQuantity(tier.quantity)}
-                          className={`relative p-3 rounded-xl border-2 transition-all cursor-pointer flex flex-col justify-between ${
+                          className={`relative p-3.5 rounded-xl border-2 transition-all duration-200 cursor-pointer flex flex-col justify-between ${
                             isFr ? 'text-left' : 'text-right'
                           } ${
                             isSelected
-                              ? 'bg-white border-[#c5a869] shadow-md ring-2 ring-[#c5a869]/30 scale-[1.02]'
-                              : 'bg-white/80 border-gray-200 hover:border-gray-300 hover:bg-white'
+                              ? 'bg-gradient-to-br from-emerald-50 via-white to-emerald-50/80 border-emerald-600 shadow-md ring-2 ring-emerald-500/25 scale-[1.01]'
+                              : 'bg-white/70 border-gray-200 opacity-80 hover:opacity-100 hover:border-gray-300 hover:bg-white'
                           }`}
                         >
                           {tier.badge && (
-                            <div className={`absolute -top-2 ${isFr ? 'right-2' : 'left-2'}`}>
+                            <div className={`absolute -top-2.5 ${isFr ? 'right-2.5' : 'left-2.5'}`}>
                               <span className="px-2 py-0.5 rounded-full text-[9px] font-black shadow-xs bg-[#c5a869] text-black">
                                 {localizeTierBadge(tier.badge, lang)}
                               </span>
@@ -520,36 +567,48 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ product, o
                           )}
 
                           <div>
-                            <div className="flex items-center justify-between">
+                            <div className="flex items-center justify-between gap-2">
                               <span
-                                className={`text-xs font-black ${
-                                  isSelected ? 'text-[#996515]' : 'text-gray-900'
+                                className={`text-sm font-black ${
+                                  isSelected ? 'text-emerald-900' : 'text-gray-800'
                                 }`}
                               >
                                 {tier.label}
                               </span>
                               <span
-                                className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center ${
+                                className={`w-6 h-6 rounded-full border-2 flex items-center justify-center flex-shrink-0 transition-all ${
                                   isSelected
-                                    ? 'border-[#c5a869] bg-[#c5a869] text-white'
-                                    : 'border-gray-300'
+                                    ? 'border-emerald-600 bg-emerald-600 text-white shadow-sm'
+                                    : 'border-gray-300 bg-white'
                                 }`}
                               >
-                                {isSelected && <Check className="w-2 h-2 stroke-[3]" />}
+                                {isSelected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
                               </span>
                             </div>
-                            <p className="text-[10px] text-gray-500 line-clamp-1 mt-0.5">
+                            <p
+                              className={`text-[11px] line-clamp-1 mt-0.5 ${
+                                isSelected ? 'text-emerald-800/80 font-semibold' : 'text-gray-500'
+                              }`}
+                            >
                               {tier.subLabel}
                             </p>
                           </div>
 
-                          <div className="mt-2 pt-1.5 border-t border-gray-100">
-                            <div className="flex items-baseline justify-between">
-                              <span className="text-sm font-black text-gray-900">
+                          <div
+                            className={`mt-2.5 pt-2 border-t ${
+                              isSelected ? 'border-emerald-200' : 'border-gray-100'
+                            }`}
+                          >
+                            <div className="flex items-baseline justify-between gap-1.5">
+                              <span
+                                className={`text-base font-black ${
+                                  isSelected ? 'text-emerald-900' : 'text-gray-900'
+                                }`}
+                              >
                                 {formatPrice(tier.totalPrice, lang)}
                               </span>
                               {tier.quantity > 1 && (
-                                <span className="text-[10px] text-gray-400 line-through">
+                                <span className="text-[11px] text-gray-400 line-through">
                                   {formatPrice(tierOffers[0].totalPrice * tier.quantity, lang)}
                                 </span>
                               )}
@@ -561,16 +620,53 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ product, o
                                   : `(${formatPrice(tier.unitPrice, lang)} للقطعة)`}
                               </span>
                             )}
+
+                            <div className="mt-2 flex items-center justify-between">
+                              {isSelected ? (
+                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-black shadow-xs">
+                                  <Check className="w-3 h-3 stroke-[3]" />
+                                  <span>{isFr ? 'Pack sélectionné' : 'تم اختيار هذه الباقة'}</span>
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-gray-100 text-gray-500 text-[10px] font-bold">
+                                  {isFr ? 'Choisir ce pack' : 'اضغط للاختيار'}
+                                </span>
+                              )}
+                            </div>
                           </div>
                         </button>
                       );
                     })}
                   </div>
 
+                  {/* Active Selected Bundle Confirmation Bar */}
+                  {(() => {
+                    const activeTier =
+                      tierOffers.find((t) => t.quantity === quantity) || tierOffers[0];
+                    if (!activeTier) return null;
+                    return (
+                      <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-emerald-600/10 border border-emerald-500/30 text-xs">
+                        <span className="flex items-center gap-1.5 font-black text-emerald-900">
+                          <span className="w-4 h-4 rounded-full bg-emerald-600 text-white flex items-center justify-center flex-shrink-0">
+                            <Check className="w-2.5 h-2.5 stroke-[3]" />
+                          </span>
+                          <span>
+                            {isFr
+                              ? `Pack choisi : ${activeTier.label}`
+                              : `الباقة المختارة حالياً: ${activeTier.label}`}
+                          </span>
+                        </span>
+                        <span className="font-black text-emerald-900 whitespace-nowrap">
+                          {formatPrice(activeTier.totalPrice, lang)}
+                        </span>
+                      </div>
+                    );
+                  })()}
+
                   {/* When quantity > 1 and product has colors, show dedicated color selector */}
                   {quantity > 1 && productColors.length > 0 && (
                     <div className="pt-3 border-t border-[#c5a869]/20 space-y-3">
-                      <div className="flex items-center justify-between">
+                      <div className="flex items-center justify-between flex-wrap gap-1.5">
                         <span className="text-xs font-black text-gray-900 flex items-center gap-1.5">
                           <span className="w-2.5 h-2.5 rounded-full bg-[#c5a869]" />
                           <span>
@@ -743,18 +839,27 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ product, o
             </div>
 
             {/* Dedicated 1-Year Warranty Certificate & Free Gift Cards */}
-            <div className="space-y-3">
-              <div className="p-3.5 rounded-xl bg-gradient-to-r from-[#fefaf0] to-amber-50/70 border border-[#c5a869]/60 flex items-center gap-3 shadow-xs">
-                <div className="w-9 h-9 rounded-lg bg-[#11131a] text-[#f3d999] flex items-center justify-center flex-shrink-0">
-                  <ShieldCheck className="w-5 h-5" />
+            <div className="space-y-3 w-full min-w-0">
+              <div className="w-full min-w-0 p-3.5 rounded-xl bg-gradient-to-r from-[#fefaf0] to-amber-50/70 border border-[#c5a869]/60 flex items-start sm:items-center gap-3 shadow-xs">
+                <div
+                  className="relative z-10 w-10 h-10 min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center shrink-0 shadow-sm"
+                  style={{ backgroundColor: '#11131a', color: '#f3d999' }}
+                  aria-hidden="true"
+                >
+                  <ShieldCheck
+                    size={22}
+                    strokeWidth={2.2}
+                    color="#f3d999"
+                    className="w-[22px] h-[22px] block shrink-0"
+                  />
                 </div>
-                <div className="text-xs leading-relaxed text-slate-800">
+                <div className="flex-1 min-w-0 text-xs leading-relaxed text-slate-800 break-words">
                   <div className="font-black text-[#8a5a00]">
                     {isFr
                       ? 'Certificat de garantie officiel d’un an inclus'
                       : 'شهادة ضمان رسمية لمدة سنة كاملة عند الشراء'}
                   </div>
-                  <p className="text-[11px] text-slate-700">
+                  <p className="text-[11px] text-slate-700 mt-0.5">
                     {isFr
                       ? 'À l’achat de ce produit, vous obtenez un certificat de garantie officiel d’un an contre tout défaut de fabrication.'
                       : 'عند شراء هذا المنتج أو أي منتج آخر من المتجر، يحصل الزبون على شهادة ضمان رسمية لمدة سنة ضد أي عطب مصنعي مع رمز تحقق QR.'}
@@ -762,17 +867,26 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ product, o
                 </div>
               </div>
 
-              <div className="p-3.5 rounded-xl bg-gradient-to-r from-emerald-50 to-[#fefaf0] border border-emerald-300/80 flex items-center gap-3 shadow-xs">
-                <div className="w-9 h-9 rounded-lg bg-emerald-600 text-white flex items-center justify-center flex-shrink-0">
-                  <Gift className="w-5 h-5" />
+              <div className="w-full min-w-0 p-3.5 rounded-xl bg-gradient-to-r from-emerald-50 to-[#fefaf0] border border-emerald-300/80 flex items-start sm:items-center gap-3 shadow-xs">
+                <div
+                  className="relative z-10 w-10 h-10 min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center shrink-0 shadow-sm"
+                  style={{ backgroundColor: '#059669', color: '#ffffff' }}
+                  aria-hidden="true"
+                >
+                  <Gift
+                    size={22}
+                    strokeWidth={2.2}
+                    color="#ffffff"
+                    className="w-[22px] h-[22px] block shrink-0"
+                  />
                 </div>
-                <div className="text-xs leading-relaxed text-slate-800">
+                <div className="flex-1 min-w-0 text-xs leading-relaxed text-slate-800 break-words">
                   <div className="font-black text-emerald-900">
                     {isFr
                       ? 'Cadeau gratuit offert avec votre achat'
                       : 'هدية مجانية عند شراء أي منتج'}
                   </div>
-                  <p className="text-[11px] text-slate-700">
+                  <p className="text-[11px] text-slate-700 mt-0.5">
                     {isFr
                       ? 'Pour l’achat de ce produit ou de tout autre article du site, vous recevez un cadeau gratuit avec votre commande.'
                       : 'عند شراء هذا المنتج أو أي منتج آخر من الموقع، سوف يحصل الزبون على هدية مجانية مميزة مرفقة مع طلبيته.'}
@@ -966,6 +1080,186 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ product, o
                 </div>
               )
             )}
+          </div>
+        )}
+
+        {/* ================= SECTION 3.5: PRODUCT IMAGES STRIP ================= */}
+        {productImages.length > 0 && (
+          <div
+            id="images-strip-section"
+            className={`rounded-3xl bg-white border border-gray-200 p-5 sm:p-8 space-y-5 shadow-sm overflow-x-clip ${
+              isFr ? 'text-left' : 'text-right'
+            }`}
+          >
+            <div className="flex items-end justify-between gap-3 flex-wrap">
+              <div className="min-w-0">
+                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#fefaf0] text-xs font-bold text-[#996515] border border-[#c5a869]/30 mb-2">
+                  <Images className="w-3.5 h-3.5 text-[#b8860b] shrink-0" />
+                  <span>{isFr ? 'Photos réelles du produit' : 'صور المنتج'}</span>
+                </div>
+                <h2 className="text-xl sm:text-2xl font-black text-gray-900">
+                  {isFr ? 'Galerie en défilement' : 'شريط صور المنتج'}
+                </h2>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                <span className="px-2.5 py-1 rounded-full bg-gray-100 border border-gray-200 text-xs font-bold text-gray-700 font-mono">
+                  {productImages.length} {isFr ? 'photos' : 'صور'}
+                </span>
+
+                {productImages.length > 1 && (
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => scrollImageStrip('prev')}
+                      aria-label={isFr ? 'Image précédente' : 'الصورة السابقة'}
+                      className="w-9 h-9 rounded-full bg-white hover:bg-[#fefaf0] border border-gray-200 hover:border-[#c5a869] text-gray-700 hover:text-[#996515] flex items-center justify-center shadow-2xs transition cursor-pointer"
+                    >
+                      {isFr ? (
+                        <ChevronLeft className="w-4 h-4" />
+                      ) : (
+                        <ChevronRight className="w-4 h-4" />
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => scrollImageStrip('next')}
+                      aria-label={isFr ? 'Image suivante' : 'الصورة التالية'}
+                      className="w-9 h-9 rounded-full bg-white hover:bg-[#fefaf0] border border-gray-200 hover:border-[#c5a869] text-gray-700 hover:text-[#996515] flex items-center justify-center shadow-2xs transition cursor-pointer"
+                    >
+                      {isFr ? (
+                        <ChevronRight className="w-4 h-4" />
+                      ) : (
+                        <ChevronLeft className="w-4 h-4" />
+                      )}
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div
+              ref={imageStripRef}
+              className="flex gap-3 sm:gap-4 overflow-x-auto snap-x snap-mandatory scroll-smooth pb-2 -mx-1 px-1"
+            >
+              {productImages.map((img, idx) => (
+                <button
+                  key={`${img}-${idx}`}
+                  type="button"
+                  onClick={() => setStripLightboxIndex(idx)}
+                  className="group relative flex-shrink-0 snap-center w-[76%] sm:w-[45%] md:w-[32%] lg:w-[28%] aspect-square rounded-2xl bg-[#f8f9fb] border-2 border-gray-200 hover:border-[#c5a869] overflow-hidden shadow-xs hover:shadow-md transition-all cursor-zoom-in p-2"
+                  aria-label={
+                    isFr ? `Agrandir la photo ${idx + 1}` : `تكبير صورة المنتج ${idx + 1}`
+                  }
+                >
+                  <img
+                    src={img}
+                    alt={`${product.name} - ${idx + 1}`}
+                    loading="lazy"
+                    decoding="async"
+                    onError={(e) => {
+                      (e.currentTarget as HTMLImageElement).src = '/assets/qevorin_hero.jpg';
+                    }}
+                    className="w-full h-full object-contain rounded-xl bg-white transition-transform duration-300 group-hover:scale-105"
+                  />
+
+                  <span
+                    className={`absolute top-3 ${
+                      isFr ? 'left-3' : 'right-3'
+                    } px-2 py-0.5 rounded-full bg-white/90 backdrop-blur-sm border border-gray-200 text-[10px] font-black text-gray-700 font-mono shadow-2xs`}
+                  >
+                    {idx + 1}/{productImages.length}
+                  </span>
+
+                  <span
+                    className={`absolute bottom-3 ${
+                      isFr ? 'right-3' : 'left-3'
+                    } w-8 h-8 rounded-full bg-white/90 backdrop-blur-sm border border-gray-200 text-[#996515] flex items-center justify-center shadow-sm opacity-90 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity`}
+                  >
+                    <Maximize2 className="w-3.5 h-3.5" />
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Fullscreen Image Strip Lightbox */}
+        {stripLightboxIndex !== null && productImages[stripLightboxIndex] && (
+          <div
+            className="fixed inset-0 z-50 bg-black/90 backdrop-blur-sm flex items-center justify-center p-4"
+            onClick={() => setStripLightboxIndex(null)}
+            role="dialog"
+            aria-modal="true"
+            aria-label={product.name}
+          >
+            <button
+              type="button"
+              onClick={() => setStripLightboxIndex(null)}
+              aria-label={isFr ? 'Fermer' : 'إغلاق'}
+              className="absolute top-4 right-4 z-10 w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white border border-white/20 flex items-center justify-center transition cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            <span className="absolute top-5 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-white/15 text-white text-xs font-mono font-bold border border-white/20">
+              {stripLightboxIndex + 1} / {productImages.length}
+            </span>
+
+            {productImages.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setStripLightboxIndex((prev) =>
+                      prev === null
+                        ? null
+                        : (prev - 1 + productImages.length) % productImages.length
+                    );
+                  }}
+                  aria-label={isFr ? 'Photo précédente' : 'الصورة السابقة'}
+                  className={`absolute ${
+                    isFr ? 'left-3 sm:left-6' : 'right-3 sm:right-6'
+                  } top-1/2 -translate-y-1/2 z-10 w-11 h-11 rounded-full bg-white/15 hover:bg-white/25 text-white border border-white/20 flex items-center justify-center transition cursor-pointer`}
+                >
+                  {isFr ? (
+                    <ChevronLeft className="w-6 h-6" />
+                  ) : (
+                    <ChevronRight className="w-6 h-6" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setStripLightboxIndex((prev) =>
+                      prev === null ? null : (prev + 1) % productImages.length
+                    );
+                  }}
+                  aria-label={isFr ? 'Photo suivante' : 'الصورة التالية'}
+                  className={`absolute ${
+                    isFr ? 'right-3 sm:right-6' : 'left-3 sm:left-6'
+                  } top-1/2 -translate-y-1/2 z-10 w-11 h-11 rounded-full bg-white/15 hover:bg-white/25 text-white border border-white/20 flex items-center justify-center transition cursor-pointer`}
+                >
+                  {isFr ? (
+                    <ChevronRight className="w-6 h-6" />
+                  ) : (
+                    <ChevronLeft className="w-6 h-6" />
+                  )}
+                </button>
+              </>
+            )}
+
+            <img
+              src={productImages[stripLightboxIndex]}
+              alt={`${product.name} - ${stripLightboxIndex + 1}`}
+              onClick={(e) => e.stopPropagation()}
+              onError={(e) => {
+                (e.currentTarget as HTMLImageElement).src = '/assets/qevorin_hero.jpg';
+              }}
+              className="max-w-full max-h-[85vh] object-contain rounded-2xl bg-white p-2 shadow-2xl"
+            />
           </div>
         )}
 

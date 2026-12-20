@@ -741,19 +741,26 @@ export const ProductVideoSection: React.FC = () => {
                           <button
                             key={t.quantity}
                             type="button"
+                            aria-pressed={isSelected}
                             onClick={() => setSelectedQuantity(t.quantity)}
-                            className={`px-3 py-1 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 border ${
+                            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 border-2 ${
                               isSelected
-                                ? 'gold-gradient-bg text-black font-black border-[#c5a869] shadow-md scale-105'
-                                : 'bg-white/10 text-white hover:bg-white/15 border-white/10'
+                                ? 'bg-emerald-600 text-white font-black border-emerald-400 shadow-lg ring-2 ring-emerald-500/35 scale-[1.03]'
+                                : 'bg-white/10 text-gray-200 hover:bg-white/15 border-white/15 opacity-80 hover:opacity-100'
                             }`}
                           >
+                            {isSelected && <CheckCircle2 className="w-3.5 h-3.5 flex-shrink-0" />}
                             <span>{t.label}</span>
                             <span className="font-mono text-[11px] opacity-90">
                               ({formatPrice(t.totalPrice, lang)})
                             </span>
-                            {t.badge && (
-                              <span className="text-[9px] px-1.5 py-0.2 rounded-full bg-black/20 font-black">
+                            {isSelected && (
+                              <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-white/20 text-white font-black">
+                                {isFr ? 'Choisi' : 'تم الاختيار'}
+                              </span>
+                            )}
+                            {t.badge && !isSelected && (
+                              <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-[#c5a869]/90 text-black font-black">
                                 {t.badge}
                               </span>
                             )}
